@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#17251e" />
+    <title>Realms of Asterra</title>
+  </head>
+  <body>
+    <div id="game">
+      <div id="hud">
+        <div class="brand">
+          <span class="brand-mark">A</span>
+          <div>
+            <p class="eyebrow">THE FRONTIER AWAITS</p>
+            <h1>Realms <span>of Asterra</span></h1>
+          </div>
+        </div>
+
+        <section class="location-card" aria-live="polite">
+          <span class="status-dot"></span>
+          <div>
+            <p class="eyebrow">CURRENT LOCATION</p>
+            <h2 id="town-name">Starter Village</h2>
+          </div>
+          <span class="location-icon" aria-hidden="true">⌖</span>
+        </section>
+
+        <section class="equipment-card">
+          <div class="equipment-icon" aria-hidden="true">♢</div>
+          <div>
+            <p class="eyebrow">EQUIPPED ARMOR</p>
+            <h2>Wayfarer Set</h2>
+            <p class="equipment-detail">Starter armor <span>·</span> Full set</p>
+          </div>
+        </section>
+
+        <div class="controls-hint">
+          <div class="mouse-icon" aria-hidden="true"><span></span></div>
+          <p><strong>Click to explore</strong><br />Mouse-look <span class="hint-divider">/</span> Esc to release</p>
+        </div>
+
+        <div class="movement-hint" aria-label="Movement controls">
+          <div class="key-cluster">
+            <kbd>W</kbd>
+            <div><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+          </div>
+          <span class="or-label">OR</span>
+          <div class="arrow-cluster">
+            <kbd>↑</kbd>
+            <div><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></div>
+          </div>
+          <span class="move-label">MOVE</span>
+        </div>
+
+        <div id="crosshair" aria-hidden="true"><span></span><i></i></div>
+        <div id="toast" role="status"></div>
+      </div>
+      <div id="loading" class="loading-screen">
+        <div class="loading-emblem">A</div>
+        <p>Preparing the frontier</p>
+        <div class="loading-track"><span></span></div>
+      </div>
+      <noscript>This game requires JavaScript and WebGL to run.</noscript>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
