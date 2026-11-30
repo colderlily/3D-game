@@ -2596,7 +2596,7 @@ renderer.domElement.addEventListener('contextmenu', (event) => {
   if (document.pointerLockElement === renderer.domElement) event.preventDefault();
 });
 function turnCamera(deltaX, deltaY) {
-  cameraYaw = THREE.MathUtils.euclideanModulo(cameraYaw - deltaX * 0.006, Math.PI * 2);
+  cameraYaw = THREE.MathUtils.euclideanModulo(cameraYaw + deltaX * 0.006, Math.PI * 2);
   cameraPitch = THREE.MathUtils.clamp(cameraPitch + deltaY * 0.004, -0.08, 0.82);
 }
 
