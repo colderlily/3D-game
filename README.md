@@ -1,4 +1,4 @@
-# Realms of Asterra
+# The Kingdom of Anera
 
 A browser-based, third-person 3D open-world game starter built with JavaScript, Three.js, and Vite. Its original, colorful cel-shaded art direction brings a storybook feel to a broad frontier with rolling hills, a cactus-dotted desert, a palm-lined beach village, and a mountain settlement built against carved cliff faces. Five widely spaced towns, four explorable dungeons, and eight remote landmarks—including a climbable mountain and a volcano—are connected by trails. Dungeon entrances are marked on the world map. Discover hidden relics, fight hostile creatures, and explore a world that blocks movement through solid scenery.
 

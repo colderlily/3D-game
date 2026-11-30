@@ -2,7 +2,7 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Run Realms of Asterra",
+			"label": "Run The Kingdom of Anera",
 			"type": "shell",
 			"command": "npm",
 			"args": [
