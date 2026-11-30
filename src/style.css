@@ -147,6 +147,16 @@ canvas {
   font-weight: 600;
 }
 
+.multiplayer-status {
+  margin: 4px 0 0;
+  color: #d4c7a6bb;
+  font-size: 9px;
+}
+
+.multiplayer-status[data-connected="true"] {
+  color: #b7d18a;
+}
+
 .location-icon {
   margin-left: auto;
   color: #e6c991;
@@ -742,6 +752,15 @@ kbd {
 }
 
 .village-key { background: #f1d59d; }
+.dungeon-key {
+  width: 0;
+  height: 0;
+  border: 6px solid transparent;
+  border-top-color: #a6d7ef;
+  border-bottom: 0;
+  border-radius: 0;
+}
+.landmark-key { background: #8dbb75; border-radius: 1px; transform: rotate(45deg); }
 .shop-key { background: #f2a94a; border-radius: 1px; transform: rotate(45deg); }
 .home-key { background: #b7e5a1; border-radius: 1px; }
 .player-key { background: #7ce4ff; }

@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 
 const game = document.querySelector('#game');
@@ -37,6 +41,7 @@ const worldMapCanvas = document.querySelector('#world-map-canvas');
 const worldMapClose = document.querySelector('#world-map-close');
 const worldMapButton = document.querySelector('#world-map-button');
 const worldMinimapCanvas = document.querySelector('#world-minimap-canvas');
+const multiplayerStatus = document.querySelector('#multiplayer-status');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb7cfc2);
@@ -62,7 +67,7 @@ const makeMaterial = (color) => {
 };
 
 const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(450, 32, 20),
+  new THREE.SphereGeometry(800, 32, 20),
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -91,7 +96,7 @@ scene.add(sky);
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 700);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -99,6 +104,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.domElement.setAttribute('aria-label', '3D game world. Move the mouse to look and use the keyboard to explore.');
+renderer.domElement.tabIndex = 0;
 game.prepend(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xe4f3ea, 0x68714f, 2.2));
@@ -106,12 +112,23 @@ const sunlight = new THREE.DirectionalLight(0xffe4ba, 2.9);
 sunlight.position.set(-55, 85, 28);
 sunlight.castShadow = true;
 sunlight.shadow.mapSize.set(2048, 2048);
-sunlight.shadow.camera.left = -240;
-sunlight.shadow.camera.right = 240;
-sunlight.shadow.camera.top = 240;
-sunlight.shadow.camera.bottom = -240;
+sunlight.shadow.camera.left = -150;
+sunlight.shadow.camera.right = 150;
+sunlight.shadow.camera.top = 150;
+sunlight.shadow.camera.bottom = -150;
 sunlight.shadow.normalBias = 0.035;
 scene.add(sunlight);
+scene.add(sunlight.target);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.32,
+  0.55,
+  0.78,
+));
+composer.addPass(new OutputPass());
 
 const materials = {
   grass: new THREE.MeshToonMaterial({ gradientMap: toonGradient, vertexColors: true }),
@@ -123,6 +140,44 @@ const materials = {
   sand: makeMaterial(0xd5b773),
   water: new THREE.MeshToonMaterial({ color: 0x5ca7ad, gradientMap: toonGradient }),
 };
+
+const waterUniforms = { uTime: { value: 0 } };
+const animatedWaterMaterial = new THREE.ShaderMaterial({
+  uniforms: waterUniforms,
+  vertexShader: `
+    uniform float uTime;
+    varying vec3 vWorldPosition;
+    void main() {
+      vec3 displaced = position;
+      displaced.z += sin(position.x * 0.12 + uTime * 0.8) * 0.035
+        + cos(position.y * 0.1 - uTime * 0.65) * 0.025;
+      vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
+      vWorldPosition = worldPosition.xyz;
+      gl_Position = projectionMatrix * viewMatrix * worldPosition;
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    varying vec3 vWorldPosition;
+    void main() {
+      float swell = sin(vWorldPosition.x * 0.055 + uTime * 0.55
+        + sin(vWorldPosition.z * 0.04 - uTime * 0.3) * 1.4)
+        * cos(vWorldPosition.z * 0.045 - uTime * 0.42);
+      float ripples = sin(vWorldPosition.x * 0.17 + vWorldPosition.z * 0.11 + uTime * 1.1);
+      float shallow = smoothstep(-0.65, 0.75, swell);
+      float crest = smoothstep(0.58, 0.95, swell + ripples * 0.12);
+      vec3 deepColor = vec3(0.025, 0.2, 0.25);
+      vec3 shallowColor = vec3(0.12, 0.48, 0.45);
+      vec3 crestColor = vec3(0.56, 0.78, 0.68);
+      vec3 color = mix(deepColor, shallowColor, shallow);
+      color = mix(color, crestColor, crest * 0.36);
+      vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
+      float fresnel = pow(1.0 - max(dot(viewDirection, vec3(0.0, 1.0, 0.0)), 0.0), 2.0);
+      color = mix(color, vec3(0.5, 0.78, 0.72), fresnel * 0.24);
+      gl_FragColor = vec4(color, 1.0);
+    }
+  `,
+});
 
 const terrainGeometry = new THREE.PlaneGeometry(420, 420, 168, 168);
 const terrainPositions = terrainGeometry.attributes.position;
@@ -160,6 +215,7 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 const colliders = [];
+const dungeonColliders = [];
 const climbableHills = [];
 const doors = [];
 const beds = [];
@@ -171,6 +227,13 @@ const sheep = [];
 const placedHouses = [];
 const placedCraftingTables = [];
 const placedBeds = [];
+const playerHouseScale = 1.9;
+let respawnHouse = null;
+let activeDungeon = false;
+let dungeonReturnPosition = null;
+let activeDungeonGate = null;
+const grandDungeon = { x: 500, z: 0, halfWidth: 120, halfDepth: 95 };
+const starterRespawn = { x: 0, z: 20 };
 function addCollider(x, z, radius) {
   const collider = { x, z, radius };
   colliders.push(collider);
@@ -194,7 +257,7 @@ function addOrientedCollider(x, z, halfWidth, halfDepth, rotation, offsetX = 0, 
 
 const mapEdgeMaterial = makeMaterial(0x596f48);
 for (const [x, z, width, depth] of [
-  [45, -211, 512, 2], [45, 211, 512, 2], [-211, 0, 2, 422], [301, 0, 2, 422],
+  [145, -211, 712, 2], [145, 211, 712, 2], [-211, 0, 2, 422], [501, 0, 2, 422],
 ]) {
   const edge = new THREE.Mesh(new THREE.BoxGeometry(width, 1.2, depth), mapEdgeMaterial);
   edge.position.set(x, -0.55, z);
@@ -202,9 +265,9 @@ for (const [x, z, width, depth] of [
   scene.add(edge);
 }
 
-const water = new THREE.Mesh(new THREE.PlaneGeometry(130, 420), materials.water);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(322, 420, 64, 64), animatedWaterMaterial);
 water.rotation.x = -Math.PI / 2;
-water.position.set(244, -0.055, 0);
+water.position.set(340, -0.055, 0);
 scene.add(water);
 const beach = new THREE.Mesh(new THREE.PlaneGeometry(14, 420), materials.sand);
 beach.rotation.x = -Math.PI / 2;
@@ -214,7 +277,7 @@ scene.add(beach);
 
 const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
 const cylinderGeometry = new THREE.CylinderGeometry(1, 1, 1, 8);
-const houseSizeMultiplier = 1.5;
+const houseSizeMultiplier = 1;
 
 function addBox(parent, size, position, material, castShadow = true) {
   const mesh = new THREE.Mesh(boxGeometry, material);
@@ -249,6 +312,31 @@ function addHill(x, z, width, height, depth, color) {
   collider.climbableHill = true;
   climbableHills.push({ x, z, width, height, depth });
   return hill;
+}
+
+function addClimbableMountain(x, z, radius, height, color, topRadius = 0) {
+  const mountain = new THREE.Mesh(
+    topRadius
+      ? new THREE.CylinderGeometry(topRadius, radius, height, 10, 1, true)
+      : new THREE.ConeGeometry(radius, height, 9),
+    makeMaterial(color),
+  );
+  mountain.position.set(x, height / 2, z);
+  mountain.castShadow = true;
+  mountain.receiveShadow = true;
+  scene.add(mountain);
+  const collider = addCollider(x, z, radius);
+  collider.climbableHill = true;
+  climbableHills.push({
+    x,
+    z,
+    width: radius,
+    height,
+    depth: radius,
+    linear: true,
+    topRadius,
+  });
+  return mountain;
 }
 
 function addHouse(x, z, rotation, wallColor, roofColor, scale = 1, hasBed = false) {
@@ -315,6 +403,28 @@ function addHouse(x, z, rotation, wallColor, roofColor, scale = 1, hasBed = fals
   return house;
 }
 
+function addPlacedHouse(x, z, rotation, scale = playerHouseScale) {
+  const colliderStart = colliders.length;
+  const doorStart = doors.length;
+  const bedStart = beds.length;
+  const model = addHouse(x, z, rotation, 0xc6b18b, 0x9b6244, scale);
+  const house = {
+    x,
+    z,
+    rotation,
+    scale,
+    scaleVersion: 3,
+    model,
+    label: addTownLabel('Wayfarer Home', x, z, '#f1d59d', 8),
+    colliders: colliders.slice(colliderStart),
+    doors: doors.slice(doorStart),
+    beds: beds.slice(bedStart),
+  };
+  placedHouses.push(house);
+  respawnHouse = house;
+  return house;
+}
+
 function addCraftingTable(x, z) {
   const table = new THREE.Group();
   table.position.set(x, 0, z);
@@ -328,8 +438,15 @@ function addCraftingTable(x, z) {
   }
   addBox(table, [1.1, 0.08, 0.45], [0, 1.35, 0], makeMaterial(0x6f9068));
   scene.add(table);
-  addCollider(x, z, 1.2);
-  craftingTables.push({ x, z });
+  const record = {
+    x,
+    z,
+    model: table,
+    collider: addCollider(x, z, 1.2),
+    placed: false,
+  };
+  craftingTables.push(record);
+  return record;
 }
 
 function addPlaceableBed(x, z) {
@@ -340,8 +457,16 @@ function addPlaceableBed(x, z) {
   addBox(bed, [2.18, 0.16, 1.7], [0, 0.78, 0.62], makeMaterial(0x8e5660));
   addBox(bed, [2.4, 0.85, 0.22], [0, 0.6, -1.5], makeMaterial(0x805536));
   scene.add(bed);
-  addCollider(x, z, 1.8);
-  beds.push({ name: 'crafted bed', x, z });
+  const record = {
+    name: 'crafted bed',
+    x,
+    z,
+    model: bed,
+    collider: addCollider(x, z, 1.8),
+    placed: true,
+  };
+  beds.push(record);
+  return record;
 }
 
 function addTree(x, z, size = 1) {
@@ -468,6 +593,7 @@ function addTownLabel(text, x, z, tint = '#f2d89d', height = 10) {
   label.position.set(x, height, z);
   label.scale.set(15, 2.8, 1);
   scene.add(label);
+  return label;
 }
 
 const towns = [
@@ -476,20 +602,33 @@ const towns = [
   { name: 'Desert Town', x: 130, z: -100, wall: 0xd5b87f, roof: 0xb77546, tint: '#f6d69a' },
   { name: 'Mountain Town', x: -140, z: 140, wall: 0xaaa99c, roof: 0x69757a, tint: '#d8e5e9' },
   { name: 'Coastal Town', x: 145, z: 125, wall: 0xc6c0a3, roof: 0x618f91, tint: '#b9e3e6' },
-  { name: 'Tidewatch Isle', x: 258, z: -88, wall: 0xb9a77f, roof: 0x567c77, tint: '#c4e7dc', island: true },
-  { name: 'Shellrest Island', x: 258, z: 88, wall: 0xd0ba8e, roof: 0x557d86, tint: '#c4e5e9', island: true },
+  { name: 'Tidewatch Isle', x: 258, z: -88, wall: 0xb9a77f, roof: 0x567c77, tint: '#c4e7dc', island: true, islandRadius: 50, grassRadius: 39 },
+  { name: 'Shellrest Island', x: 258, z: 88, wall: 0xd0ba8e, roof: 0x557d86, tint: '#c4e5e9', island: true, islandRadius: 50, grassRadius: 39 },
+  { name: 'Emberfall Reach', x: 380, z: -115, wall: 0xb77a58, roof: 0x654643, tint: '#f0bc91', island: true, islandRadius: 72, grassRadius: 57, peak: { x: 35, z: 0, radius: 22, height: 24, color: 0x76645a } },
+  { name: 'Dawnspire Isle', x: 390, z: 115, wall: 0xc6c08c, roof: 0x617b53, tint: '#e5e9b5', island: true, islandRadius: 72, grassRadius: 57, peak: { x: -35, z: 0, radius: 22, height: 28, color: 0x74836b } },
 ];
 addMountainVillage(towns[3]);
 
 for (const town of towns.filter((place) => place.island)) {
-  const beachRing = new THREE.Mesh(new THREE.CircleGeometry(37, 32), materials.sand);
+  const shoreRadius = town.islandRadius ?? 37;
+  const grassRadius = town.grassRadius ?? 30;
+  const beachRing = new THREE.Mesh(new THREE.CircleGeometry(shoreRadius, 48), materials.sand);
   beachRing.rotation.x = -Math.PI / 2;
   beachRing.position.set(town.x, -0.015, town.z);
   scene.add(beachRing);
-  const islandGrass = new THREE.Mesh(new THREE.CircleGeometry(30, 32), makeMaterial(0x91ad68));
+  const islandGrass = new THREE.Mesh(new THREE.CircleGeometry(grassRadius, 48), makeMaterial(0x91ad68));
   islandGrass.rotation.x = -Math.PI / 2;
   islandGrass.position.set(town.x, 0.005, town.z);
   scene.add(islandGrass);
+  if (town.peak) {
+    addClimbableMountain(
+      town.x + town.peak.x,
+      town.z + town.peak.z,
+      town.peak.radius,
+      town.peak.height,
+      town.peak.color,
+    );
+  }
 }
 
 const dungeons = [
@@ -504,10 +643,29 @@ function addDungeon(dungeon) {
   structure.position.set(dungeon.x, 0, dungeon.z);
   const stone = makeMaterial(dungeon.stone);
   const trim = makeMaterial(0xd0bd8c);
-  const portal = new THREE.MeshBasicMaterial({ color: 0x1b2a2b });
   const rune = new THREE.MeshBasicMaterial({ color: dungeon.glow });
 
-  addBox(structure, [22, 1.4, 18], [0, 0.7, 0], stone);
+  addBox(structure, [22, 0.12, 18], [0, 0.06, 0], stone);
+  addBox(structure, [18, 0.12, 38], [0, 0.06, -10], stone);
+  addBox(structure, [8, 0.12, 8], [0, 0.06, 11], stone);
+  addBox(structure, [18, 0.5, 38], [0, 7.75, -10], makeMaterial(0x383b3b));
+  for (const side of [-1, 1]) {
+    addBox(structure, [0.8, 7.5, 38], [side * 9.2, 3.75, -10], stone);
+    addRectangleCollider(dungeon.x + side * 9.2, dungeon.z - 10, 0.4, 19);
+  }
+  addBox(structure, [18.4, 7.5, 0.8], [0, 3.75, -29.2], stone);
+  addRectangleCollider(dungeon.x, dungeon.z - 29.2, 9.2, 0.4);
+  const dungeonLight = new THREE.PointLight(dungeon.glow, 6, 32);
+  dungeonLight.position.set(0, 5.2, -13);
+  structure.add(dungeonLight);
+  addBox(structure, [2.2, 1.1, 1.5], [0, 0.55, -23], makeMaterial(0x755133));
+  addBox(structure, [2.3, 0.25, 1.6], [0, 1.2, -23], makeMaterial(0xb28a4c));
+  const treasure = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.55, 0),
+    new THREE.MeshBasicMaterial({ color: dungeon.glow }),
+  );
+  treasure.position.set(0, 2.05, -23);
+  structure.add(treasure);
   for (const side of [-1, 1]) {
     addBox(structure, [4.8, 10, 5.4], [side * 7.6, 6.4, 0], stone);
     addBox(structure, [5.5, 0.7, 6], [side * 7.6, 11.75, 0], trim);
@@ -520,7 +678,13 @@ function addDungeon(dungeon) {
     addCollider(dungeon.x + side * 7.6, dungeon.z, 3.1);
   }
   addBox(structure, [8.6, 2.2, 5.3], [0, 11.1, 0], stone);
-  addBox(structure, [4.7, 5.8, 0.3], [0, 3.6, 2.8], portal, false);
+  const portal = addBox(
+    structure,
+    [4.7, 5.8, 0.3],
+    [0, 3.6, 2.8],
+    new THREE.MeshBasicMaterial({ color: 0x1b2a2b }),
+    false,
+  );
   const gate = new THREE.Group();
   gate.position.set(-2.35, 0, 2.95);
   addBox(gate, [4.7, 5.8, 0.24], [2.35, 3.6, 0], makeMaterial(dungeon.stone));
@@ -537,6 +701,9 @@ function addDungeon(dungeon) {
     collider: gateCollider,
     x: dungeon.x,
     z: dungeon.z + 3.4,
+    interactionRadius: 10,
+    dungeonEntrance: { x: dungeon.x, z: dungeon.z },
+    portal,
     open: false,
     targetAngle: 0,
     pendingCollision: false,
@@ -545,14 +712,6 @@ function addDungeon(dungeon) {
   addBox(structure, [0.35, 6.8, 0.4], [2.65, 3.8, 3.02], rune, false);
   addBox(structure, [5.7, 0.35, 0.4], [0, 7.2, 3.02], rune, false);
   addBox(structure, [0.45, 2.3, 0.5], [0, 4.4, 3.12], trim);
-  for (let step = 0; step < 4; step += 1) {
-    addBox(
-      structure,
-      [10.5 - step * 0.8, 0.42, 1.05],
-      [0, 0.35 + step * 0.42, 4.2 + step * 1.05],
-      step % 2 ? trim : stone,
-    );
-  }
   scene.add(structure);
   addTownLabel(dungeon.name, dungeon.x, dungeon.z, dungeon.tint, 19);
 
@@ -571,6 +730,7 @@ const landmarks = [
   { name: 'Whispering Grove', x: -185, z: -185, type: 'grove', color: 0x8dbb75 },
   { name: 'Fallen Giant', x: 170, z: -145, type: 'colossus', color: 0xcba778 },
   { name: 'Starfall Crater', x: 170, z: 178, type: 'crater', color: 0xa8c6ce },
+  { name: 'Emberfall Volcano', x: 70, z: 80, type: 'volcano', color: 0xff7950 },
   { name: 'Sunspire Observatory', x: 35, z: -178, type: 'observatory', color: 0xf0cd83 },
   { name: 'Old Stone Bridge', x: -174, z: 25, type: 'bridge', color: 0xc7c8b3 },
   { name: 'Mosslight Spring', x: -187, z: 186, type: 'spring', color: 0x9fe0c6 },
@@ -647,6 +807,32 @@ function addLandmark(site) {
       shard.castShadow = true;
       place.add(shard);
       addCollider(site.x + Math.cos(angle) * 7.3, site.z + Math.sin(angle) * 7.3, 0.8);
+    }
+  } else if (site.type === 'volcano') {
+    addClimbableMountain(site.x, site.z, 28, 38, 0x594945, 8);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(8, 1.8, 6, 16),
+      makeMaterial(0x382f2f),
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 38;
+    rim.castShadow = true;
+    place.add(rim);
+    const lava = new THREE.Mesh(
+      new THREE.CircleGeometry(6.2, 16),
+      new THREE.MeshBasicMaterial({ color: 0xff562e }),
+    );
+    lava.rotation.x = -Math.PI / 2;
+    lava.position.y = 37.85;
+    place.add(lava);
+    for (const side of [-1, 1]) {
+      const stream = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 13, 0.32),
+        new THREE.MeshBasicMaterial({ color: 0xff6937 }),
+      );
+      stream.position.set(side * 9, 18, 8);
+      stream.rotation.z = side * -0.22;
+      place.add(stream);
     }
   } else if (site.type === 'observatory') {
     addCylinder(place, 6, 7, 1.6, [0, 0.8, 0], darkStone, 10);
@@ -759,7 +945,8 @@ function addTownNpc(town, index) {
   addCollider(x, z, 0.72);
   npcs.push({
     name: ['Mira the Guide', 'Tomas the Forester', 'Sana the Merchant', 'Edda the Climber',
-      'Neri the Sailor', 'Pip the Islander', 'Oren the Fisher'][index],
+      'Neri the Sailor', 'Pip the Islander', 'Oren the Fisher', 'Rhea the Wayfinder',
+      'Sol the Stargazer'][index],
     x,
     z,
     isShopkeeper: town.name === 'Desert Town',
@@ -771,11 +958,20 @@ function addTownNpc(town, index) {
       'The sea is safe to swim. Head east to visit the islands.',
       'There are buried coins around our island. Keep your shovel ready!',
       'Try the bow on monsters before they get close.',
+      'Welcome to Emberfall Reach! Climb the volcanic ridge and explore the shore.',
+      'Dawnspire Isle is yours to explore. The high ridge has a view across the sea.',
     ][index],
   });
 }
 
 towns.forEach(addTownNpc);
+for (const town of towns.filter((place) => place.peak)) {
+  for (const [offsetX, offsetZ] of [
+    [-43, -22], [-25, -43], [9, -46], [42, -27],
+    [46, 17], [23, 43], [-12, 45], [-45, 19],
+  ]) addTree(town.x + offsetX, town.z + offsetZ, 0.8);
+  addPalm(town.x - 43, town.z + 4, 0.9);
+}
 addCraftingTable(-8, -2);
 
 for (const dungeon of dungeons) addDungeon(dungeon);
@@ -794,7 +990,6 @@ const random = (() => {
 })();
 
 const hillLocations = [
-  [-118, -14, 23, 8, 20, 0x829c5e],
   [-107, -2, 15, 5, 14, 0x91aa68],
   [-15, -119, 26, 8, 21, 0x829c5e],
   [15, -110, 17, 5, 17, 0x94a962],
@@ -804,7 +999,6 @@ const hillLocations = [
   [-116, 20, 20, 6, 17, 0x7d9168],
   [-120, 45, 17, 6, 19, 0x8ba167],
   [8, 120, 23, 7, 21, 0x90a760],
-  [20, 40, 14, 4, 12, 0x9cad6c],
   [64, 158, 19, 7, 18, 0x8fa766],
 ];
 for (const hill of hillLocations) addHill(...hill);
@@ -939,29 +1133,8 @@ for (const [x, z] of [[237, -108], [280, -91], [238, 105], [280, 82]]) {
   addPalm(x, z, 0.9);
 }
 
-addMountain(-101, 57, 19, 40, 0x7f8882, [
-  { x: -101, z: 77, halfWidth: 1.8, halfDepth: 3 },
-]);
-addMountain(-83, 91, 24, 53, 0x87908a);
+addClimbableMountain(-101, 57, 64, 54, 0x7f8882);
 addMountain(-46, 99, 17, 34, 0x727d78);
-addMountain(-93, 73, 8, 19, 0xbfc4bb);
-
-function addClimbingLadder(x, z, top) {
-  const ladder = new THREE.Group();
-  ladder.position.set(x, 0, z);
-  const wood = makeMaterial(0x805536);
-  for (const side of [-0.62, 0.62]) {
-    addBox(ladder, [0.2, top, 0.2], [side, top / 2, 0], wood);
-  }
-  for (let rungY = 0.7; rungY < top; rungY += 0.85) {
-    addBox(ladder, [1.35, 0.13, 0.2], [0, rungY, 0], materials.wood);
-  }
-  scene.add(ladder);
-  addBox(scene, [5, 0.55, 5], [x, top - 0.3, z - 1.2], materials.stone);
-  ladders.push({ x, z, top: top - 0.025 });
-}
-
-addClimbingLadder(-101, 77, 11);
 
 const avatar = new THREE.Group();
 avatar.position.set(0, 0, 20);
@@ -973,17 +1146,64 @@ const armor = makeMaterial(0x536d61, 0.78);
 const armorLight = makeMaterial(0x9d8c65, 0.72);
 const skin = makeMaterial(0xc8936d, 0.85);
 const dark = makeMaterial(0x332f2a, 0.9);
+const leather = makeMaterial(0x694731, 0.88);
+const metal = makeMaterial(0xb7aa86, 0.64);
 const torso = addBox(character, [0.95, 1.05, 0.52], [0, 1.8, 0], armor);
 addBox(character, [1.02, 0.25, 0.57], [0, 2.35, 0], armorLight);
 addBox(character, [0.7, 0.35, 0.59], [0, 1.28, 0], dark);
 const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), skin);
 head.position.set(0, 2.65, 0);
+head.scale.set(0.9, 1.13, 0.86);
 head.castShadow = true;
 character.add(head);
 const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), armorLight);
 helmet.position.set(0, 2.69, 0);
 helmet.castShadow = true;
 character.add(helmet);
+const hair = new THREE.Mesh(
+  new THREE.SphereGeometry(0.29, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+  leather,
+);
+hair.position.set(0, 2.68, -0.08);
+hair.scale.set(1, 0.7, 0.9);
+character.add(hair);
+const ears = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), skin);
+for (const side of [-1, 1]) {
+  const ear = ears.clone();
+  ear.position.set(side * 0.29, 2.6, 0);
+  character.add(ear);
+  const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), metal);
+  eyeWhite.position.set(side * 0.11, 2.65, 0.288);
+  character.add(eyeWhite);
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), dark);
+  pupil.position.set(side * 0.11, 2.65, 0.332);
+  character.add(pupil);
+  const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), armorLight);
+  pauldron.position.set(side * 0.58, 2.22, 0);
+  pauldron.scale.set(1.15, 0.72, 0.95);
+  pauldron.castShadow = true;
+  character.add(pauldron);
+  const kneeGuard = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 8), armorLight);
+  kneeGuard.position.set(side * 0.27, 0.55, 0.17);
+  kneeGuard.scale.set(0.9, 0.65, 0.55);
+  character.add(kneeGuard);
+}
+const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), skin);
+nose.position.set(0, 2.57, 0.33);
+character.add(nose);
+addBox(character, [0.12, 0.035, 0.04], [0, 2.48, 0.32], dark);
+addBox(character, [0.58, 0.42, 0.08], [0, 1.89, 0.29], armorLight);
+const chestStrap = addBox(character, [0.11, 0.88, 0.07], [0, 1.9, 0.35], leather);
+chestStrap.rotation.z = -0.48;
+const shoulderStrap = addBox(character, [0.11, 0.88, 0.07], [0, 1.9, 0.355], leather);
+shoulderStrap.rotation.z = 0.48;
+addBox(character, [0.76, 0.13, 0.62], [0, 1.35, 0], leather);
+addBox(character, [0.17, 0.17, 0.08], [0, 1.35, 0.34], metal);
+for (const x of [-0.2, 0, 0.2]) {
+  const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), metal);
+  rivet.position.set(x, 1.91, 0.345);
+  character.add(rivet);
+}
 
 const legPivots = [];
 const armPivots = [];
@@ -991,15 +1211,22 @@ for (const side of [-1, 1]) {
   const leg = new THREE.Group();
   leg.position.set(side * 0.27, 1.12, 0);
   character.add(leg);
-  addBox(leg, [0.38, 0.85, 0.42], [0, -0.42, 0], armor);
+  addBox(leg, [0.34, 0.88, 0.36], [0, -0.42, 0], armor);
+  addBox(leg, [0.4, 0.24, 0.44], [0, -0.72, 0], leather);
   addBox(leg, [0.42, 0.2, 0.58], [0, -0.83, -0.06], dark);
+  addBox(leg, [0.43, 0.09, 0.6], [0, -0.93, -0.06], leather);
   legPivots.push(leg);
 
   const arm = new THREE.Group();
   arm.position.set(side * 0.62, 2.17, 0);
   character.add(arm);
-  addBox(arm, [0.34, 0.77, 0.38], [0, -0.34, 0], armor);
-  addBox(arm, [0.4, 0.28, 0.42], [0, -0.63, 0], armorLight);
+  addBox(arm, [0.3, 0.72, 0.34], [0, -0.34, 0], armor);
+  addBox(arm, [0.35, 0.16, 0.38], [0, -0.58, 0], leather);
+  addBox(arm, [0.36, 0.22, 0.38], [0, -0.7, 0], armorLight);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), skin);
+  hand.position.set(0, -0.83, 0.04);
+  hand.scale.set(0.8, 0.9, 0.72);
+  arm.add(hand);
   armPivots.push(arm);
 }
 
@@ -1142,14 +1369,20 @@ function forgeRelicAxe() {
   showToast('Forged the Relic Axe — press Q to switch weapons');
 }
 
-const maxHealth = 100;
-const hearts = Array.from({ length: 10 }, () => {
-  const heart = document.createElement('span');
-  heart.className = 'heart';
-  heart.textContent = '♥';
-  heartRow.append(heart);
-  return heart;
-});
+const healthPerHeart = 10;
+const startingMaxHealth = healthPerHeart * 10;
+const maximumMaxHealth = healthPerHeart * 20;
+let maxHealth = startingMaxHealth;
+const hearts = [];
+function syncHeartDisplay() {
+  while (hearts.length < maxHealth / healthPerHeart) {
+    const heart = document.createElement('span');
+    heart.className = 'heart';
+    heart.textContent = '♥';
+    heartRow.append(heart);
+    hearts.push(heart);
+  }
+}
 let playerHealth = maxHealth;
 let collectedRelics = 0;
 let collectedMoney = 0;
@@ -1174,6 +1407,7 @@ const relics = [];
 const moneyDrops = [];
 const foodDrops = [];
 const digSites = [];
+const groundDigs = [];
 const projectiles = [];
 const enemies = [];
 const relicMaterial = new THREE.MeshBasicMaterial({ color: 0xffd878 });
@@ -1263,6 +1497,7 @@ for (const [index, site] of [...dungeons, ...landmarks].entries()) {
 for (const [x, z] of [[-36, -139], [56, -139], [140, 38], [-81, 160], [24, 178], [155, -44]]) {
   addRelic(x, z);
 }
+for (const dungeon of dungeons) addRelic(dungeon.x, dungeon.z - 23);
 
 function addEnemy(name, x, z, color, maxEnemyHealth = 5, size = 1) {
   const model = new THREE.Group();
@@ -1346,6 +1581,92 @@ function addEnemy(name, x, z, color, maxEnemyHealth = 5, size = 1) {
     alive: true,
     speed: size > 1 ? 2.7 : 3.2 + (enemies.length % 3) * 0.5,
     rewardDropped: false,
+  });
+}
+
+function addGrandDungeon() {
+  const { x, z, halfWidth, halfDepth } = grandDungeon;
+  const stone = makeMaterial(0x555956);
+  const trim = makeMaterial(0x9ca99b);
+  const rune = new THREE.MeshBasicMaterial({ color: 0x68d9e8 });
+  addBox(scene, [halfWidth * 2, 0.5, halfDepth * 2], [x, -0.2, z], makeMaterial(0x383d3a));
+  addBox(scene, [halfWidth * 2, 0.6, halfDepth * 2], [x, 20.3, z], stone);
+
+  const addWall = (width, depth, wallX, wallZ) => {
+    addBox(scene, [width, 20, depth], [wallX, 10, wallZ], stone);
+    dungeonColliders.push({
+      x: wallX,
+      z: wallZ,
+      halfWidth: width / 2,
+      halfDepth: depth / 2,
+      enabled: true,
+    });
+  };
+  addWall(3, halfDepth * 2, x - halfWidth + 1.5, z);
+  addWall(3, halfDepth * 2, x + halfWidth - 1.5, z);
+  addWall(halfWidth * 2, 3, x, z - halfDepth + 1.5);
+  addWall(halfWidth - 20, 3, x - halfWidth / 2 - 10, z + halfDepth - 1.5);
+  addWall(halfWidth - 20, 3, x + halfWidth / 2 + 10, z + halfDepth - 1.5);
+
+  for (const columnX of [-88, -44, 44, 88]) {
+    for (const columnZ of [-62, -20, 22, 64]) {
+      const pillarX = x + columnX;
+      const pillarZ = z + columnZ;
+      addCylinder(scene, 3, 3.8, 15, [pillarX, 7.5, pillarZ], trim, 8);
+      dungeonColliders.push({ x: pillarX, z: pillarZ, radius: 4, enabled: true });
+    }
+  }
+
+  for (const [lightX, lightZ] of [[-90, -70], [90, -70], [-90, 60], [90, 60]]) {
+    const light = new THREE.PointLight(0x9fe5dc, 80, 90);
+    light.position.set(x + lightX, 14, z + lightZ);
+    scene.add(light);
+  }
+  addBox(scene, [18, 1, 12], [x, 0.5, z - 72], makeMaterial(0x696b5d));
+  addBox(scene, [8, 4, 4], [x, 2.5, z - 72], makeMaterial(0x806344));
+  addRelic(x, z - 72);
+  addTownLabel('The Deepvault', x, z, '#79e1e9', 17);
+
+  const gate = new THREE.Group();
+  gate.position.set(x, 0, z + halfDepth - 3);
+  for (const side of [-1, 1]) {
+    addBox(gate, [1.4, 13, 1.4], [side * 10, 6.5, 0], trim);
+    addBox(gate, [0.35, 10, 0.45], [side * 10, 6.5, 0.8], rune, false);
+  }
+  addBox(gate, [22, 2, 2], [0, 13, 0], trim);
+  addBox(gate, [18, 9, 0.4], [0, 6.5, -0.25], stone);
+  for (let bar = -4; bar <= 4; bar += 1) {
+    addBox(gate, [0.35, 8.5, 0.55], [bar * 2, 6.5, 0], rune, false);
+  }
+  scene.add(gate);
+  const portal = new THREE.MeshBasicMaterial({ color: 0x14252a });
+  const portalMesh = addBox(
+    scene,
+    [18, 9, 0.2],
+    [x, 6.5, z + halfDepth - 3.15],
+    portal,
+    false,
+  );
+  const collider = {
+    x,
+    z: z + halfDepth - 3,
+    halfWidth: 9,
+    halfDepth: 0.4,
+    enabled: true,
+  };
+  dungeonColliders.push(collider);
+  doors.push({
+    name: 'Deepvault exit gate',
+    hinge: gate,
+    collider,
+    x,
+    z: z + halfDepth - 8,
+    interactionRadius: 10,
+    portal: portalMesh,
+    dungeonExit: true,
+    open: false,
+    targetAngle: 0,
+    pendingCollision: false,
   });
 }
 
@@ -1441,6 +1762,18 @@ for (const [name, x, z, color] of [
 for (const camp of boarBruteCamps) {
   addEnemy('Boar Brute', camp.x, camp.z, 0x805448, 14, 3);
 }
+for (const dungeon of dungeons) {
+  addEnemy(`${dungeon.name} Guardian`, dungeon.x, dungeon.z - 18, dungeon.stone, 16, 1.2);
+}
+addGrandDungeon();
+for (const [name, x, z, color] of [
+  ['Deepvault Sentinel', 455, -24, 0x667b56],
+  ['Deepvault Sentinel', 545, -24, 0x80614d],
+  ['Deepvault Warden', 500, -56, 0x778389],
+]) {
+  addEnemy(name, x, z, color, 18, 1.5);
+  enemies.at(-1).isDungeonEnemy = true;
+}
 for (const [x, z] of [
   [-32, 38], [42, 42], [-48, -42], [58, -28],
   [-174, -83], [-158, -143], [245, -82], [268, 96],
@@ -1451,7 +1784,7 @@ const cameraPosition = new THREE.Vector3();
 const moveInput = new THREE.Vector2();
 const keys = new Set();
 const cameraDistance = 9;
-const bounds = 300;
+const bounds = 500;
 let cameraYaw = Math.PI;
 let cameraPitch = 0.23;
 let lastPointerX = null;
@@ -1466,11 +1799,15 @@ let swimSplashCooldown = 0;
 const swimRipples = [];
 
 const keyMap = new Map([
-  ['KeyW', 'forward'], ['ArrowUp', 'forward'],
-  ['KeyS', 'back'], ['ArrowDown', 'back'],
-  ['KeyA', 'left'], ['ArrowLeft', 'left'],
-  ['KeyD', 'right'], ['ArrowRight', 'right'],
+  ['KeyW', 'forward'], ['w', 'forward'], ['ArrowUp', 'forward'], ['arrowup', 'forward'],
+  ['KeyS', 'back'], ['s', 'back'], ['ArrowDown', 'back'], ['arrowdown', 'back'],
+  ['KeyA', 'left'], ['a', 'left'], ['ArrowLeft', 'left'], ['arrowleft', 'left'],
+  ['KeyD', 'right'], ['d', 'right'], ['ArrowRight', 'right'], ['arrowright', 'right'],
 ]);
+
+function movementDirectionForKey(event) {
+  return keyMap.get(event.code) ?? keyMap.get(event.key.toLowerCase());
+}
 
 function showToast(message) {
   toast.textContent = message;
@@ -1483,12 +1820,17 @@ function updateShopUI() {
   shopMoney.textContent = String(collectedMoney);
   shopButtons.forEach((button) => {
     const item = button.dataset.buy;
-    const cost = item === 'spell' ? 40 : item === 'health' ? 20 : 12;
+    const cost = item === 'spell' ? 40
+      : item === 'health' ? 20
+        : item === 'mana' ? 12
+          : item === 'heart' ? 30
+            : 0;
     const owned = item === 'spell' && knowsEmberBolt;
     const toppedUp = (item === 'health' && playerHealth >= maxHealth)
       || (item === 'mana' && mana >= maxMana);
-    button.disabled = owned || toppedUp || collectedMoney < cost;
-    button.textContent = owned ? 'Learned' : toppedUp ? 'Full' : `Buy · ${cost}`;
+    const maxed = item === 'heart' && maxHealth >= maximumMaxHealth;
+    button.disabled = owned || toppedUp || maxed || collectedMoney < cost;
+    button.textContent = owned ? 'Learned' : maxed ? 'Max hearts' : toppedUp ? 'Full' : `Buy · ${cost}`;
   });
 }
 
@@ -1506,7 +1848,11 @@ function closeShop() {
 }
 
 function buyShopItem(item) {
-  const cost = item === 'spell' ? 40 : item === 'health' ? 20 : item === 'mana' ? 12 : 0;
+  const cost = item === 'spell' ? 40
+    : item === 'health' ? 20
+      : item === 'mana' ? 12
+        : item === 'heart' ? 30
+          : 0;
   if (!cost) return;
   if (collectedMoney < cost) {
     showToast(`You need ${cost} coins for that`);
@@ -1524,6 +1870,10 @@ function buyShopItem(item) {
     showToast('Your mana is already full');
     return;
   }
+  if (item === 'heart' && maxHealth >= maximumMaxHealth) {
+    showToast('You already have the maximum number of hearts');
+    return;
+  }
   collectedMoney -= cost;
   moneyCount.textContent = String(collectedMoney);
   barMoneyCount.textContent = String(collectedMoney);
@@ -1536,6 +1886,11 @@ function buyShopItem(item) {
     playerHealth = Math.min(maxHealth, playerHealth + 40);
     updateHealth();
     showToast('Health tonic used');
+  } else if (item === 'heart') {
+    maxHealth += healthPerHeart;
+    playerHealth += healthPerHeart;
+    updateHealth();
+    showToast('Max health increased! +1 heart');
   } else {
     mana = Math.min(maxMana, mana + 50);
     updateMana();
@@ -1561,7 +1916,7 @@ function drawWorldMap(canvas = worldMapCanvas, detailed = true) {
   const uiScale = width / (canvas.clientWidth || width);
   const mapWidth = width - pad * 2;
   const mapHeight = height - pad * 2;
-  const mapX = (x) => pad + ((x + 210) / 510) * mapWidth;
+  const mapX = (x) => pad + ((x + 210) / 710) * mapWidth;
   const mapZ = (z) => pad + ((z + 210) / 420) * mapHeight;
   const ctx = context;
 
@@ -1573,21 +1928,21 @@ function drawWorldMap(canvas = worldMapCanvas, detailed = true) {
   ctx.fillStyle = '#d7bd7d';
   ctx.fillRect(mapX(164), mapZ(-210), mapX(179) - mapX(164), mapZ(210) - mapZ(-210));
 
-  const islandRadius = (radius) => (radius / 510) * mapWidth;
+  const islandRadius = (radius) => (radius / 710) * mapWidth;
   for (const island of towns.filter((town) => town.island)) {
     ctx.beginPath();
-    ctx.arc(mapX(island.x), mapZ(island.z), islandRadius(37), 0, Math.PI * 2);
+    ctx.arc(mapX(island.x), mapZ(island.z), islandRadius(island.islandRadius ?? 37), 0, Math.PI * 2);
     ctx.fillStyle = '#d8c38b';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(mapX(island.x), mapZ(island.z), islandRadius(30), 0, Math.PI * 2);
+    ctx.arc(mapX(island.x), mapZ(island.z), islandRadius(island.grassRadius ?? 30), 0, Math.PI * 2);
     ctx.fillStyle = '#91ad68';
     ctx.fill();
   }
 
   ctx.strokeStyle = '#eee3c766';
   ctx.lineWidth = uiScale;
-  for (let x = -200; x <= 300; x += 50) {
+  for (let x = -200; x <= 500; x += 50) {
     ctx.beginPath();
     ctx.moveTo(mapX(x), pad);
     ctx.lineTo(mapX(x), height - pad);
@@ -1601,7 +1956,7 @@ function drawWorldMap(canvas = worldMapCanvas, detailed = true) {
   }
   ctx.strokeStyle = '#f3ead099';
   ctx.lineWidth = 2 * uiScale;
-  ctx.strokeRect(mapX(-210), mapZ(-210), mapX(300) - mapX(-210), mapZ(210) - mapZ(-210));
+  ctx.strokeRect(mapX(-210), mapZ(-210), mapX(500) - mapX(-210), mapZ(210) - mapZ(-210));
 
   ctx.font = `${12 * uiScale}px Arial, sans-serif`;
   ctx.textBaseline = 'middle';
@@ -1619,6 +1974,43 @@ function drawWorldMap(canvas = worldMapCanvas, detailed = true) {
     if (detailed) {
       ctx.fillStyle = '#fff3da';
       ctx.fillText(town.name, x + 10 * uiScale, z - 8 * uiScale);
+    }
+  }
+
+  for (const dungeon of dungeons) {
+    const entranceX = mapX(dungeon.x);
+    const entranceZ = mapZ(dungeon.z + 3.4);
+    ctx.beginPath();
+    ctx.moveTo(entranceX, entranceZ + 7 * uiScale);
+    ctx.lineTo(entranceX - 6 * uiScale, entranceZ - 5 * uiScale);
+    ctx.lineTo(entranceX + 6 * uiScale, entranceZ - 5 * uiScale);
+    ctx.closePath();
+    ctx.fillStyle = dungeon.tint;
+    ctx.fill();
+    ctx.strokeStyle = '#27382d';
+    ctx.lineWidth = 2 * uiScale;
+    ctx.stroke();
+    if (detailed) {
+      ctx.fillStyle = '#fff3da';
+      ctx.fillText(dungeon.name, entranceX + 10 * uiScale, entranceZ + 8 * uiScale);
+    }
+  }
+
+  for (const landmark of landmarks) {
+    const landmarkX = mapX(landmark.x);
+    const landmarkZ = mapZ(landmark.z);
+    ctx.save();
+    ctx.translate(landmarkX, landmarkZ);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = `#${new THREE.Color(landmark.color).getHexString()}`;
+    ctx.fillRect(-5 * uiScale, -5 * uiScale, 10 * uiScale, 10 * uiScale);
+    ctx.strokeStyle = '#27382d';
+    ctx.lineWidth = 2 * uiScale;
+    ctx.strokeRect(-5 * uiScale, -5 * uiScale, 10 * uiScale, 10 * uiScale);
+    ctx.restore();
+    if (detailed) {
+      ctx.fillStyle = '#fff3da';
+      ctx.fillText(landmark.name, landmarkX + 9 * uiScale, landmarkZ - 8 * uiScale);
     }
   }
 
@@ -1661,11 +2053,13 @@ function drawWorldMap(canvas = worldMapCanvas, detailed = true) {
     }
   }
 
-  const playerX = mapX(avatar.position.x);
-  const playerZ = mapZ(avatar.position.z);
+  const mapPlayer = activeDungeon && dungeonReturnPosition ? dungeonReturnPosition : avatar.position;
+  const mapYaw = activeDungeon && dungeonReturnPosition ? dungeonReturnPosition.yaw : cameraYaw;
+  const playerX = mapX(mapPlayer.x);
+  const playerZ = mapZ(mapPlayer.z);
   ctx.save();
   ctx.translate(playerX, playerZ);
-  ctx.rotate(cameraYaw);
+  ctx.rotate(-mapYaw);
   ctx.beginPath();
   ctx.moveTo(0, -10 * uiScale);
   ctx.lineTo(7 * uiScale, 8 * uiScale);
@@ -1702,10 +2096,10 @@ worldMapButton.addEventListener('click', openWorldMap);
 
 function getNearbyInteraction(maxDistance = 7) {
   let nearest = null;
-  let nearestDistance = maxDistance;
+  let nearestDistance = Infinity;
   for (const door of doors) {
     const distance = Math.hypot(avatar.position.x - door.x, avatar.position.z - door.z);
-    if (distance < nearestDistance) {
+    if (distance < (door.interactionRadius ?? maxDistance) && distance < nearestDistance) {
       nearest = { type: 'door', item: door };
       nearestDistance = distance;
     }
@@ -1739,6 +2133,139 @@ function getNearbyInteraction(maxDistance = 7) {
     }
   }
   return nearest;
+}
+
+function getNearbyPickup() {
+  if (sleeping || climbing) return null;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const table of placedCraftingTables) {
+    const distance = Math.hypot(avatar.position.x - table.x, avatar.position.z - table.z);
+    if (distance < Math.min(nearestDistance, 3.5)) {
+      nearest = { type: 'craftingTable', item: table };
+      nearestDistance = distance;
+    }
+  }
+  for (const bed of placedBeds) {
+    const distance = Math.hypot(avatar.position.x - bed.x, avatar.position.z - bed.z);
+    if (distance < Math.min(nearestDistance, 4.5)) {
+      nearest = { type: 'bed', item: bed };
+      nearestDistance = distance;
+    }
+  }
+  for (const house of placedHouses) {
+    const distance = Math.hypot(avatar.position.x - house.x, avatar.position.z - house.z);
+    if (distance < Math.min(nearestDistance, 5.2)) {
+      nearest = { type: 'house', item: house };
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
+function removeFromArray(array, item) {
+  const index = array.indexOf(item);
+  if (index !== -1) array.splice(index, 1);
+}
+
+function pickUpPlacedCraftingTable(table) {
+  scene.remove(table.model);
+  removeFromArray(colliders, table.collider);
+  removeFromArray(craftingTables, table);
+  removeFromArray(placedCraftingTables, table);
+  craftingTableKits += 1;
+  tableCount.textContent = String(craftingTableKits);
+  showToast('Crafting table returned to your inventory');
+  saveProgress();
+}
+
+function pickUpPlacedBed(bed) {
+  scene.remove(bed.model);
+  removeFromArray(colliders, bed.collider);
+  removeFromArray(beds, bed);
+  removeFromArray(placedBeds, bed);
+  craftedBeds += 1;
+  bedCount.textContent = String(craftedBeds);
+  showToast('Bed returned to your inventory');
+  saveProgress();
+}
+
+function pickUpPlacedHouse(house) {
+  scene.remove(house.model);
+  scene.remove(house.label);
+  house.colliders.forEach((collider) => removeFromArray(colliders, collider));
+  house.doors.forEach((door) => removeFromArray(doors, door));
+  house.beds.forEach((bed) => removeFromArray(beds, bed));
+  removeFromArray(placedHouses, house);
+  if (respawnHouse === house) respawnHouse = placedHouses.at(-1) ?? null;
+  houseKits += 1;
+  houseCount.textContent = String(houseKits);
+  showToast('House kit returned to your inventory');
+  saveProgress();
+}
+
+function enterGrandDungeon(door) {
+  dungeonReturnPosition = {
+    x: avatar.position.x,
+    y: avatar.position.y,
+    z: avatar.position.z,
+    yaw: cameraYaw,
+    pitch: cameraPitch,
+  };
+  activeDungeonGate = door;
+  activeDungeon = true;
+  door.open = true;
+  door.targetAngle = -Math.PI / 2;
+  door.collider.enabled = false;
+  door.portal.visible = false;
+  avatar.position.set(grandDungeon.x, 0.1, grandDungeon.z + grandDungeon.halfDepth - 11);
+  cameraYaw = 0;
+  character.rotation.y = Math.PI;
+  keys.clear();
+  showToast('The gate opens into the enormous Deepvault dungeon');
+  saveProgress();
+}
+
+function leaveGrandDungeon() {
+  if (!dungeonReturnPosition) return;
+  activeDungeon = false;
+  const { x, y, z, yaw, pitch } = dungeonReturnPosition;
+  avatar.position.set(x, y, z);
+  cameraYaw = yaw;
+  cameraPitch = pitch;
+  if (activeDungeonGate) {
+    activeDungeonGate.open = false;
+    activeDungeonGate.targetAngle = 0;
+    activeDungeonGate.collider.enabled = true;
+    activeDungeonGate.portal.visible = true;
+  }
+  activeDungeonGate = null;
+  dungeonReturnPosition = null;
+  keys.clear();
+  showToast('You return through the gate');
+  saveProgress();
+}
+
+function respawnAtHome() {
+  const house = respawnHouse ?? placedHouses.at(-1);
+  const position = house
+    ? {
+      x: house.x + Math.sin(house.rotation) * 5.5,
+      z: house.z + Math.cos(house.rotation) * 5.5,
+    }
+    : starterRespawn;
+  avatar.position.set(position.x, groundHeightAt(position.x, position.z), position.z);
+  if (house) {
+    cameraYaw = THREE.MathUtils.euclideanModulo(house.rotation + Math.PI, Math.PI * 2);
+    character.rotation.y = house.rotation;
+  }
+}
+
+function goHome() {
+  if (activeDungeon) leaveGrandDungeon();
+  respawnAtHome();
+  saveProgress();
+  showToast(respawnHouse ? 'Returned to your house' : 'Returned to Starter Village');
 }
 
 function interactWithDoor() {
@@ -1789,7 +2316,16 @@ function interactWithDoor() {
   }
 
   const { item: door } = interaction;
+  if (door.dungeonExit) {
+    leaveGrandDungeon();
+    return;
+  }
+  if (door.dungeonEntrance) {
+    enterGrandDungeon(door);
+    return;
+  }
   door.open = !door.open;
+  if (door.portal) door.portal.visible = !door.open;
   door.targetAngle = door.open ? -Math.PI / 2 : 0;
   if (door.open) {
     door.collider.enabled = false;
@@ -1816,31 +2352,48 @@ function updateDoors(delta) {
     }
   }
   const nearbyInteraction = getNearbyInteraction();
-  interactionPrompt.textContent = climbing
-    ? 'E  Let go of ladder'
-    : nearbyInteraction
-    ? nearbyInteraction.type === 'bed'
-      ? `E  Sleep at ${nearbyInteraction.item.name}`
-      : nearbyInteraction.type === 'ladder'
-        ? 'E  Climb ladder'
-        : nearbyInteraction.type === 'npc'
-          ? `E  Talk to ${nearbyInteraction.item.name}`
-            : nearbyInteraction.type === 'shopkeeper'
-              ? `E  Shop with ${nearbyInteraction.item.name}`
-            : nearbyInteraction.type === 'craftingTable'
-              ? 'E  House kit (10 wood) · F  Bed (3 wood + 3 wool)'
-              : `E  ${nearbyInteraction.item.open ? 'Close' : 'Open'} ${nearbyInteraction.item.name}`
-    : '';
-  interactionPrompt.classList.toggle('visible', climbing || Boolean(nearbyInteraction));
+  const nearbyPickup = climbing ? null : getNearbyPickup();
+  let prompt = climbing ? 'E  Let go of ladder' : '';
+  if (!climbing && nearbyInteraction) {
+    if (nearbyInteraction.type === 'bed') prompt = `E  Sleep at ${nearbyInteraction.item.name}`;
+    else if (nearbyInteraction.type === 'ladder') prompt = 'E  Climb ladder';
+    else if (nearbyInteraction.type === 'npc') prompt = `E  Talk to ${nearbyInteraction.item.name}`;
+    else if (nearbyInteraction.type === 'shopkeeper') prompt = `E  Shop with ${nearbyInteraction.item.name}`;
+    else if (nearbyInteraction.type === 'craftingTable') {
+      prompt = 'E  House kit (10 wood) · F  Bed (3 wood + 3 wool)';
+    } else if (nearbyInteraction.item.dungeonEntrance) {
+      prompt = 'E  Enter the Deepvault';
+    } else if (nearbyInteraction.item.dungeonExit) {
+      prompt = 'E  Return to the islands';
+    } else {
+      prompt = `E  ${nearbyInteraction.item.open ? 'Close' : 'Open'} ${nearbyInteraction.item.name}`;
+    }
+  }
+  if (nearbyPickup) {
+    const name = nearbyPickup.type === 'craftingTable'
+      ? 'crafting table'
+      : nearbyPickup.type;
+    prompt = `${prompt}${prompt ? '  ·  ' : ''}X  Pick up ${name}`;
+  }
+  interactionPrompt.textContent = prompt;
+  interactionPrompt.classList.toggle(
+    'visible',
+    climbing || Boolean(nearbyInteraction) || Boolean(nearbyPickup),
+  );
 }
 
 function canOccupy(x, z, movingEnemy = null) {
   const radius = movingEnemy ? movingEnemy.radius : 0.68;
-  if (Math.abs(x) > bounds - radius || Math.abs(z) > 206 - radius) return false;
-  if (!movingEnemy && isInWater(x, z)) return true;
-  if (colliders.some((obstacle) => {
+  if (activeDungeon) {
+    if (Math.abs(x - grandDungeon.x) > grandDungeon.halfWidth - radius
+      || Math.abs(z - grandDungeon.z) > grandDungeon.halfDepth - radius) return false;
+  } else if (Math.abs(x) > bounds - radius || Math.abs(z) > 206 - radius) {
+    return false;
+  }
+  const activeColliders = activeDungeon ? dungeonColliders : colliders;
+  if (activeColliders.some((obstacle) => {
     if (obstacle.enabled === false) return false;
-    if (obstacle.climbableHill && !movingEnemy) return false;
+    if (!activeDungeon && obstacle.climbableHill && !movingEnemy && !isInWater(x, z)) return false;
     if (obstacle.exemptions?.some((opening) => (
       Math.abs(x - opening.x) < opening.halfWidth + radius
       && Math.abs(z - opening.z) < opening.halfDepth + radius
@@ -1862,12 +2415,15 @@ function canOccupy(x, z, movingEnemy = null) {
     if (Math.hypot(x - avatar.position.x, z - avatar.position.z) < radius + 0.68) return false;
     return !enemies.some((other) => (
       other !== movingEnemy
+      && Boolean(other.isDungeonEnemy) === activeDungeon
       && other.alive
       && Math.hypot(x - other.position.x, z - other.position.z) < radius + other.radius + 0.3
     ));
   }
   return !enemies.some((enemy) => (
-    enemy.alive && Math.hypot(x - enemy.position.x, z - enemy.position.z) < enemy.radius + radius
+    Boolean(enemy.isDungeonEnemy) === activeDungeon
+      && enemy.alive
+      && Math.hypot(x - enemy.position.x, z - enemy.position.z) < enemy.radius + radius
   ));
 }
 
@@ -1902,10 +2458,11 @@ function moveWithCollision(position, dx, dz, movingEnemy = null) {
 }
 
 function updateHealth() {
+  syncHeartDisplay();
   healthValue.textContent = `${playerHealth} / ${maxHealth}`;
-  const filled = Math.ceil(playerHealth / 10);
+  const filled = Math.ceil(playerHealth / healthPerHeart);
   hearts.forEach((heart, index) => heart.classList.toggle('empty', index >= filled));
-  heartRow.setAttribute('aria-label', `${filled} of 10 hearts`);
+  heartRow.setAttribute('aria-label', `${filled} of ${hearts.length} hearts`);
 }
 
 function updateHydration() {
@@ -1959,21 +2516,55 @@ function chopNearbyTree() {
   return true;
 }
 
+function addGroundDigHole(x, z) {
+  const height = groundHeightAt(x, z);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.68, 16), makeMaterial(0x513b2c));
+  hole.rotation.x = -Math.PI / 2;
+  hole.position.set(x, height + 0.015, z);
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.09, 6, 16),
+    makeMaterial(0x9a8057),
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.set(x, height + 0.025, z);
+  scene.add(hole, rim);
+  groundDigs.push({ x, z, hole, rim });
+}
+
 function digNearbySite() {
   const site = digSites.find((candidate) => (
     !candidate.dug
     && Math.hypot(avatar.position.x - candidate.x, avatar.position.z - candidate.z) <= 4.5
   ));
-  if (!site) {
-    showToast('No buried treasure nearby');
+  if (site) {
+    site.dug = true;
+    site.mesh.visible = false;
+    collectedDirt += 1;
+    dirtCount.textContent = String(collectedDirt);
+    addMoneyDrop(site.x, site.z, site.amount);
+    showToast(`You uncovered ${site.amount} coins`);
+    saveProgress();
     return;
   }
-  site.dug = true;
-  site.mesh.visible = false;
+
+  const facingX = -Math.sin(cameraYaw);
+  const facingZ = -Math.cos(cameraYaw);
+  const x = avatar.position.x + facingX * 2.8;
+  const z = avatar.position.z + facingZ * 2.8;
+  if (isInWater(x, z) || !canOccupy(x, z)) {
+    showToast('Choose a clear patch of land to dig');
+    return;
+  }
+  if (groundDigs.some((hole) => Math.hypot(x - hole.x, z - hole.z) < 1.5)) {
+    showToast('This patch has already been dug');
+    return;
+  }
+
+  addGroundDigHole(x, z);
   collectedDirt += 1;
   dirtCount.textContent = String(collectedDirt);
-  addMoneyDrop(site.x, site.z, site.amount);
-  showToast(`You uncovered ${site.amount} coins`);
+  showToast('Dug a fresh patch of earth — collected 1 dirt');
+  saveProgress();
 }
 
 function fireArrow() {
@@ -2130,6 +2721,7 @@ function attack() {
 
 function updateEnemies(delta) {
   for (const enemy of enemies) {
+    if (Boolean(enemy.isDungeonEnemy) !== activeDungeon) continue;
     if (!enemy.alive) continue;
     enemy.attackTimer = Math.max(0, enemy.attackTimer - delta);
     enemy.hitTimer = Math.max(0, enemy.hitTimer - delta);
@@ -2149,9 +2741,12 @@ function updateEnemies(delta) {
       showToast(`${enemy.name} hit you`);
       if (playerHealth === 0) {
         playerHealth = maxHealth;
-        avatar.position.set(0, 0, 20);
+        if (activeDungeon) leaveGrandDungeon();
+        respawnAtHome();
         updateHealth();
-        showToast('You were rescued and returned to Starter Village');
+        showToast(respawnHouse
+          ? 'You were rescued and returned home'
+          : 'You were rescued and returned to Starter Village');
       }
     }
     enemy.bar.quaternion.copy(camera.quaternion);
@@ -2274,7 +2869,9 @@ function eatFood() {
 function isNearDrinkableWater(x, z) {
   if (isInWater(x, z) || (x >= 174 && x <= 186)) return true;
   return towns.some((town) => (
-    town.island && Math.abs(Math.hypot(x - town.x, z - town.z) - 37) <= 5
+    town.island && Math.abs(
+      Math.hypot(x - town.x, z - town.z) - (town.islandRadius ?? 37),
+    ) <= 5
   ));
 }
 
@@ -2344,8 +2941,8 @@ function placeBedKit() {
       return Math.hypot(x - obstacle.x, z - obstacle.z) < obstacle.radius + 2;
     });
     if (blocked) continue;
-    addPlaceableBed(x, z);
-    placedBeds.push({ x, z });
+    const placedBed = addPlaceableBed(x, z);
+    placedBeds.push(placedBed);
     craftedBeds -= 1;
     bedCount.textContent = String(craftedBeds);
     showToast('Bed placed — press E nearby to sleep');
@@ -2378,13 +2975,11 @@ function placeHouseKit() {
     const z = avatar.position.z + forwardZ * distance;
     if (!canPlaceHouse(x, z)) continue;
     const rotation = cameraYaw + Math.PI;
-    const scale = 1.7 * houseSizeMultiplier * 3;
-    addHouse(x, z, rotation, 0xc6b18b, 0x9b6244, scale);
-    addTownLabel('Wayfarer Home', x, z, '#f1d59d', 8);
-    placedHouses.push({ x, z, rotation, scale, scaleVersion: 2 });
+    addPlacedHouse(x, z, rotation);
     houseKits -= 1;
     houseCount.textContent = String(houseKits);
     showToast('House placed!');
+    saveProgress();
     return;
   }
   showToast('No room for a house here — find a clear patch of land');
@@ -2410,8 +3005,9 @@ function placeCraftingTableKit() {
       return Math.hypot(x - obstacle.x, z - obstacle.z) < obstacle.radius + 2;
     });
     if (blocked) continue;
-    addCraftingTable(x, z);
-    placedCraftingTables.push({ x, z });
+    const placedTable = addCraftingTable(x, z);
+    placedTable.placed = true;
+    placedCraftingTables.push(placedTable);
     craftingTableKits -= 1;
     tableCount.textContent = String(craftingTableKits);
     showToast('Crafting table placed');
@@ -2421,11 +3017,15 @@ function placeCraftingTableKit() {
 }
 
 function isInWater(x, z) {
-  if (x <= 179 || x >= 300 || Math.abs(z) >= 210) return false;
-  return !towns.some((town) => town.island && Math.hypot(x - town.x, z - town.z) < 37);
+  if (x <= 179 || x >= 500 || Math.abs(z) >= 210) return false;
+  return !towns.some((town) => (
+    town.island
+    && Math.hypot(x - town.x, z - town.z) < (town.islandRadius ?? 37)
+  ));
 }
 
 function groundHeightAt(x, z) {
+  if (activeDungeon) return 0.1;
   for (const ladder of ladders) {
     if (Math.abs(x - ladder.x) < 2.5 && Math.abs(z - (ladder.z - 1.2)) < 2.5) {
       return ladder.top;
@@ -2436,9 +3036,13 @@ function groundHeightAt(x, z) {
     const normalizedDistance = ((x - hill.x) / hill.width) ** 2
       + ((z - hill.z) / hill.depth) ** 2;
     if (normalizedDistance >= 1) continue;
+    const distance = Math.sqrt(normalizedDistance);
+    const craterRadius = (hill.topRadius ?? 0) / hill.width;
     height = Math.max(
       height,
-      0.1 + hill.height * Math.sqrt(1 - normalizedDistance),
+      0.1 + (hill.linear
+        ? hill.height * (1 - Math.max(0, distance - craterRadius) / (1 - craterRadius))
+        : hill.height * Math.sqrt(1 - normalizedDistance)),
     );
   }
   return height;
@@ -2472,9 +3076,15 @@ window.addEventListener('keydown', (event) => {
     openWorldMap();
     return;
   }
-  if (keyMap.has(event.code)) {
+  if (event.code === 'KeyT' && !event.repeat) {
     event.preventDefault();
-    keys.add(keyMap.get(event.code));
+    goHome();
+    return;
+  }
+  const movementDirection = movementDirectionForKey(event);
+  if (movementDirection) {
+    event.preventDefault();
+    keys.add(movementDirection);
   }
   if (event.code === 'Space') {
     event.preventDefault();
@@ -2482,6 +3092,15 @@ window.addEventListener('keydown', (event) => {
     if (!sleeping && !climbing && !isInWater(avatar.position.x, avatar.position.z)
       && !event.repeat && Math.abs(avatar.position.y - groundHeight) < 0.05) {
       jumpVelocity = 8.5;
+    }
+  }
+  if (event.code === 'KeyX' && !event.repeat) {
+    const pickup = getNearbyPickup();
+    if (pickup) {
+      event.preventDefault();
+      if (pickup.type === 'craftingTable') pickUpPlacedCraftingTable(pickup.item);
+      else if (pickup.type === 'bed') pickUpPlacedBed(pickup.item);
+      else pickUpPlacedHouse(pickup.item);
     }
   }
   if (event.code === 'KeyE' && !event.repeat) {
@@ -2531,11 +3150,11 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     equipTool(toolKeys.get(event.code));
   }
-});
+}, true);
 window.addEventListener('keyup', (event) => {
-  const direction = keyMap.get(event.code);
+  const direction = movementDirectionForKey(event);
   if (direction) keys.delete(direction);
-});
+}, true);
 window.addEventListener('blur', () => {
   keys.clear();
   if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
@@ -2556,8 +3175,14 @@ document.addEventListener('pointerlockerror', () => {
 window.addEventListener('mousemove', (event) => {
   if (document.pointerLockElement === renderer.domElement) {
     turnCamera(event.movementX, event.movementY);
-    lockedPointerX = THREE.MathUtils.clamp(lockedPointerX + event.movementX, 8, window.innerWidth - 8);
-    lockedPointerY = THREE.MathUtils.clamp(lockedPointerY + event.movementY, 8, window.innerHeight - 8);
+    lockedPointerX = THREE.MathUtils.euclideanModulo(
+      lockedPointerX + event.movementX - 8,
+      Math.max(1, window.innerWidth - 16),
+    ) + 8;
+    lockedPointerY = THREE.MathUtils.euclideanModulo(
+      lockedPointerY + event.movementY - 8,
+      Math.max(1, window.innerHeight - 16),
+    ) + 8;
     lockedPointer.style.left = `${lockedPointerX}px`;
     lockedPointer.style.top = `${lockedPointerY}px`;
     return;
@@ -2576,6 +3201,7 @@ window.addEventListener('mousemove', (event) => {
 });
 renderer.domElement.addEventListener('pointerdown', (event) => {
   if (event.button === 0) {
+    renderer.domElement.focus();
     if (document.pointerLockElement !== renderer.domElement) {
       if (!renderer.domElement.requestPointerLock) {
         showToast('Your browser does not support unlimited mouse-look.');
@@ -2596,11 +3222,15 @@ renderer.domElement.addEventListener('contextmenu', (event) => {
   if (document.pointerLockElement === renderer.domElement) event.preventDefault();
 });
 function turnCamera(deltaX, deltaY) {
-  cameraYaw = THREE.MathUtils.euclideanModulo(cameraYaw + deltaX * 0.006, Math.PI * 2);
+  cameraYaw = THREE.MathUtils.euclideanModulo(cameraYaw - deltaX * 0.006, Math.PI * 2);
   cameraPitch = THREE.MathUtils.clamp(cameraPitch + deltaY * 0.004, -0.08, 0.82);
 }
 
 function updateLocation() {
+  if (activeDungeon) {
+    townName.textContent = 'The Deepvault';
+    return;
+  }
   let nearest = null;
   let nearestDistance = Infinity;
   for (const place of locations) {
@@ -2695,16 +3325,28 @@ function updateSwimSplash(delta) {
 const saveKey = 'realms-of-asterra-progress-v1';
 
 function saveProgress() {
+  const savedPlayer = activeDungeon && dungeonReturnPosition
+    ? dungeonReturnPosition
+    : { ...avatar.position, yaw: cameraYaw, pitch: cameraPitch };
   const progress = {
     version: 1,
     player: {
-      x: avatar.position.x,
-      y: avatar.position.y,
-      z: avatar.position.z,
-      yaw: cameraYaw,
-      pitch: cameraPitch,
+      x: savedPlayer.x,
+      y: savedPlayer.y,
+      z: savedPlayer.z,
+      yaw: savedPlayer.yaw,
+      pitch: savedPlayer.pitch,
     },
+    dungeon: {
+      active: activeDungeon,
+      returnPosition: dungeonReturnPosition,
+      gateName: activeDungeonGate?.name ?? null,
+    },
+    homeSpawn: respawnHouse
+      ? { x: respawnHouse.x, z: respawnHouse.z, rotation: respawnHouse.rotation }
+      : null,
     health: playerHealth,
+    maxHealth,
     hydration,
     mana,
     inventory: {
@@ -2740,10 +3382,17 @@ function saveProgress() {
     moneyDrops: moneyDrops.map(({ x, z, amount, collected }) => ({ x, z, amount, collected })),
     foodDrops: foodDrops.map(({ x, z, collected }) => ({ x, z, collected })),
     dugSites: digSites.map((site) => site.dug),
+    groundDigs: groundDigs.map(({ x, z }) => ({ x, z })),
     doors: doors.map((door) => door.open),
-    placedHouses,
-    placedCraftingTables,
-    placedBeds,
+    placedHouses: placedHouses.map(({ x, z, rotation }) => ({
+      x,
+      z,
+      rotation,
+      scale: playerHouseScale,
+      scaleVersion: 3,
+    })),
+    placedCraftingTables: placedCraftingTables.map(({ x, z }) => ({ x, z })),
+    placedBeds: placedBeds.map(({ x, z }) => ({ x, z })),
   };
   try {
     window.localStorage.setItem(saveKey, JSON.stringify(progress));
@@ -2788,6 +3437,13 @@ function restoreProgress() {
   }
   if (Number.isFinite(player.yaw)) cameraYaw = player.yaw;
   if (Number.isFinite(player.pitch)) cameraPitch = THREE.MathUtils.clamp(player.pitch, -0.08, 0.82);
+  maxHealth = Number.isFinite(progress.maxHealth)
+    ? THREE.MathUtils.clamp(
+      Math.floor(progress.maxHealth / healthPerHeart) * healthPerHeart,
+      startingMaxHealth,
+      maximumMaxHealth,
+    )
+    : startingMaxHealth;
   playerHealth = Number.isFinite(progress.health)
     ? THREE.MathUtils.clamp(progress.health, 0, maxHealth)
     : maxHealth;
@@ -2918,37 +3574,42 @@ function restoreProgress() {
       digSites[index].mesh.visible = false;
     });
   }
+  if (Array.isArray(progress.groundDigs)) {
+    progress.groundDigs.slice(0, 1000).forEach((saved) => {
+      if (!saved || !Number.isFinite(saved.x) || !Number.isFinite(saved.z)
+        || Math.abs(saved.x) > bounds || Math.abs(saved.z) > 206
+        || isInWater(saved.x, saved.z)) return;
+      addGroundDigHole(saved.x, saved.z);
+    });
+  }
 
   if (Array.isArray(progress.placedHouses)) {
     progress.placedHouses.slice(0, 50).forEach((house) => {
       if (!house || ![house.x, house.z, house.rotation, house.scale].every(Number.isFinite)) return;
-      const restoredHouse = house.scaleVersion === 2
-        ? house
-        : { ...house, scale: house.scale * 3, scaleVersion: 2 };
-      addHouse(
-        restoredHouse.x,
-        restoredHouse.z,
-        restoredHouse.rotation,
-        0xc6b18b,
-        0x9b6244,
-        restoredHouse.scale,
-      );
-      addTownLabel('Wayfarer Home', house.x, house.z, '#f1d59d', 8);
-      placedHouses.push(restoredHouse);
+      addPlacedHouse(house.x, house.z, house.rotation);
     });
+  }
+  const savedHome = progress.homeSpawn;
+  if (savedHome && [savedHome.x, savedHome.z, savedHome.rotation].every(Number.isFinite)) {
+    respawnHouse = placedHouses.find((house) => (
+      Math.abs(house.x - savedHome.x) < 0.01
+      && Math.abs(house.z - savedHome.z) < 0.01
+      && Math.abs(house.rotation - savedHome.rotation) < 0.01
+    )) ?? placedHouses.at(-1) ?? null;
   }
   if (Array.isArray(progress.placedCraftingTables)) {
     progress.placedCraftingTables.slice(0, 50).forEach((table) => {
       if (!table || ![table.x, table.z].every(Number.isFinite)) return;
-      addCraftingTable(table.x, table.z);
-      placedCraftingTables.push(table);
+      const placedTable = addCraftingTable(table.x, table.z);
+      placedTable.placed = true;
+      placedCraftingTables.push(placedTable);
     });
   }
   if (Array.isArray(progress.placedBeds)) {
     progress.placedBeds.slice(0, 50).forEach((bed) => {
       if (!bed || ![bed.x, bed.z].every(Number.isFinite)) return;
-      addPlaceableBed(bed.x, bed.z);
-      placedBeds.push(bed);
+      const placedBed = addPlaceableBed(bed.x, bed.z);
+      placedBeds.push(placedBed);
     });
   }
   if (Array.isArray(progress.doors)) {
@@ -2956,11 +3617,38 @@ function restoreProgress() {
       const door = doors[index];
       if (!door || typeof open !== 'boolean') return;
       door.open = open;
+      if (door.portal) door.portal.visible = !open;
       door.targetAngle = open ? -Math.PI / 2 : 0;
       door.hinge.rotation.y = door.targetAngle;
       door.collider.enabled = !open;
       door.pendingCollision = false;
     });
+  }
+  const savedDungeon = progress.dungeon;
+  const returnPosition = savedDungeon?.returnPosition;
+  const returnCoordinates = returnPosition
+    && [returnPosition.x, returnPosition.y, returnPosition.z, returnPosition.yaw, returnPosition.pitch]
+      .every(Number.isFinite);
+  if (savedDungeon?.active === true && returnCoordinates
+    && Math.abs(returnPosition.x) <= bounds
+    && Math.abs(returnPosition.z) <= 206
+    && returnPosition.y >= 0
+    && returnPosition.y <= 30) {
+    const gate = doors.find((door) => (
+      door.dungeonEntrance && door.name === savedDungeon.gateName
+    ));
+    if (gate) {
+      activeDungeon = true;
+      activeDungeonGate = gate;
+      dungeonReturnPosition = returnPosition;
+      gate.open = true;
+      gate.targetAngle = -Math.PI / 2;
+      gate.collider.enabled = false;
+      gate.portal.visible = false;
+      avatar.position.set(grandDungeon.x, 0.1, grandDungeon.z + grandDungeon.halfDepth - 11);
+      cameraYaw = 0;
+      character.rotation.y = Math.PI;
+    }
   }
 }
 
@@ -2972,9 +3660,166 @@ updateHealth();
 updateHydration();
 updateMana();
 restoreProgress();
+if (respawnHouse) {
+  respawnAtHome();
+  saveProgress();
+}
 drawWorldMap(worldMinimapCanvas, false);
 let autosaveTimer = 0;
-window.addEventListener('pagehide', saveProgress);
+const remotePlayers = new Map();
+let multiplayerSocket = null;
+let multiplayerSelfId = null;
+let multiplayerReconnectTimer = null;
+let multiplayerSendTimer = 0;
+
+function updateMultiplayerStatus() {
+  multiplayerStatus.textContent = `Co-op online · ${remotePlayers.size + 1} adventurer${remotePlayers.size ? 's' : ''}`;
+  multiplayerStatus.dataset.connected = 'true';
+}
+
+function addRemotePlayer(player) {
+  if (player.id === multiplayerSelfId || remotePlayers.has(player.id)) return;
+  const model = character.clone(true);
+  model.position.set(player.x, player.y, player.z);
+  model.rotation.y = player.yaw;
+  scene.add(model);
+
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 256;
+  labelCanvas.height = 64;
+  const labelContext = labelCanvas.getContext('2d');
+  if (!labelContext) throw new Error('Unable to create a co-op player name label.');
+  labelContext.fillStyle = 'rgba(23, 37, 30, 0.88)';
+  labelContext.beginPath();
+  labelContext.roundRect(4, 4, 248, 56, 20);
+  labelContext.fill();
+  labelContext.fillStyle = '#fff3da';
+  labelContext.font = 'bold 28px Arial, sans-serif';
+  labelContext.textAlign = 'center';
+  labelContext.textBaseline = 'middle';
+  labelContext.fillText(player.name, 128, 33, 232);
+  const labelTexture = new THREE.CanvasTexture(labelCanvas);
+  labelTexture.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: labelTexture,
+    transparent: true,
+    depthWrite: false,
+  }));
+  label.scale.set(4.2, 1.05, 1);
+  label.position.set(player.x, player.y + 3.7, player.z);
+  scene.add(label);
+
+  remotePlayers.set(player.id, {
+    model,
+    label,
+    target: new THREE.Vector3(player.x, player.y, player.z),
+    targetYaw: player.yaw,
+  });
+  updateMultiplayerStatus();
+}
+
+function removeRemotePlayer(id) {
+  const remote = remotePlayers.get(id);
+  if (!remote) return;
+  scene.remove(remote.model, remote.label);
+  remote.label.material.map.dispose();
+  remote.label.material.dispose();
+  remotePlayers.delete(id);
+  updateMultiplayerStatus();
+}
+
+function clearRemotePlayers() {
+  for (const id of remotePlayers.keys()) removeRemotePlayer(id);
+}
+
+function connectMultiplayer() {
+  multiplayerStatus.textContent = 'Connecting to co-op...';
+  multiplayerStatus.dataset.connected = 'false';
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const socket = new WebSocket(`${protocol}//${window.location.host}/multiplayer`);
+  multiplayerSocket = socket;
+
+  socket.addEventListener('message', (event) => {
+    let message;
+    try {
+      message = JSON.parse(event.data);
+    } catch (error) {
+      console.error('Received an invalid multiplayer message.', error);
+      return;
+    }
+
+    if (message.type === 'welcome') {
+      multiplayerSelfId = message.selfId;
+      message.players.forEach(addRemotePlayer);
+      updateMultiplayerStatus();
+      showToast('Co-op connected — other adventurers are visible');
+    } else if (message.type === 'player-joined') {
+      addRemotePlayer(message.player);
+      showToast(`${message.player.name} joined the realm`);
+    } else if (message.type === 'player-moved') {
+      const remote = remotePlayers.get(message.player.id);
+      if (remote) {
+        remote.target.set(message.player.x, message.player.y, message.player.z);
+        remote.targetYaw = message.player.yaw;
+      } else {
+        addRemotePlayer(message.player);
+      }
+    } else if (message.type === 'player-left') {
+      removeRemotePlayer(message.id);
+    } else if (message.type === 'error') {
+      multiplayerStatus.textContent = message.message;
+      showToast(message.message);
+    }
+  });
+  socket.addEventListener('close', () => {
+    if (multiplayerSocket !== socket) return;
+    multiplayerSelfId = null;
+    clearRemotePlayers();
+    multiplayerStatus.textContent = 'Co-op disconnected · reconnecting...';
+    multiplayerStatus.dataset.connected = 'false';
+    multiplayerReconnectTimer = window.setTimeout(connectMultiplayer, 2500);
+  });
+  socket.addEventListener('error', (error) => {
+    console.error('Unable to connect to the co-op server.', error);
+  });
+}
+
+function updateMultiplayer(delta) {
+  multiplayerSendTimer += delta;
+  if (multiplayerSendTimer >= 0.1) {
+    multiplayerSendTimer = 0;
+    if (multiplayerSocket?.readyState === WebSocket.OPEN && multiplayerSelfId) {
+      multiplayerSocket.send(JSON.stringify({
+        type: 'position',
+        x: avatar.position.x,
+        y: avatar.position.y,
+        z: avatar.position.z,
+        yaw: character.rotation.y,
+      }));
+    }
+  }
+
+  for (const remote of remotePlayers.values()) {
+    remote.model.position.lerp(remote.target, 1 - Math.exp(-12 * delta));
+    const yawDelta = THREE.MathUtils.euclideanModulo(
+      remote.targetYaw - remote.model.rotation.y + Math.PI,
+      Math.PI * 2,
+    ) - Math.PI;
+    remote.model.rotation.y += yawDelta * (1 - Math.exp(-12 * delta));
+    remote.label.position.set(
+      remote.model.position.x,
+      remote.model.position.y + 3.7,
+      remote.model.position.z,
+    );
+  }
+}
+
+connectMultiplayer();
+window.addEventListener('pagehide', () => {
+  saveProgress();
+  window.clearTimeout(multiplayerReconnectTimer);
+  multiplayerSocket?.close();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveProgress();
 });
@@ -2982,6 +3827,15 @@ function animate() {
   requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.05);
   elapsed += delta;
+  waterUniforms.uTime.value = elapsed;
+  sunlight.target.position.copy(avatar.position);
+  sunlight.position.set(
+    avatar.position.x - 55,
+    avatar.position.y + 85,
+    avatar.position.z + 28,
+  );
+  sunlight.target.updateMatrixWorld();
+  updateMultiplayer(delta);
   mapRefreshTimer += delta;
   if (mapRefreshTimer >= 0.15) {
     drawWorldMap(worldMinimapCanvas, false);
@@ -3055,16 +3909,18 @@ function animate() {
   const stride = moving ? Math.sin(elapsed * 10) * 0.48 : 0;
   if (swimming) {
     character.rotation.x = Math.PI / 2;
+    character.rotation.z = Math.sin(elapsed * 5.2) * 0.045;
     character.position.y = 0;
-    const paddle = Math.sin(elapsed * 5.5) * 0.65;
-    armPivots[0].rotation.x = 0;
-    armPivots[1].rotation.x = 0;
-    armPivots[0].rotation.z = paddle;
-    armPivots[1].rotation.z = -paddle;
-    legPivots[0].rotation.x = 0;
-    legPivots[1].rotation.x = 0;
-    legPivots[0].rotation.z = -paddle * 0.7;
-    legPivots[1].rotation.z = paddle * 0.7;
+    const stroke = elapsed * 5.2;
+    armPivots[0].rotation.x = 0.35 + Math.sin(stroke) * 0.45;
+    armPivots[1].rotation.x = 0.35 + Math.sin(stroke + Math.PI) * 0.45;
+    armPivots[0].rotation.z = -0.75 - Math.cos(stroke) * 0.55;
+    armPivots[1].rotation.z = 0.75 + Math.cos(stroke + Math.PI) * 0.55;
+    const kick = Math.sin(stroke * 2) * 0.32;
+    legPivots[0].rotation.x = kick;
+    legPivots[1].rotation.x = -kick;
+    legPivots[0].rotation.z = 0;
+    legPivots[1].rotation.z = 0;
     swimSplashCooldown -= delta;
     if (moving && swimSplashCooldown <= 0) {
       spawnSwimSplash();
@@ -3072,6 +3928,7 @@ function animate() {
     }
   } else {
     character.rotation.x = 0;
+    character.rotation.z = 0;
     character.position.y = moving ? Math.abs(Math.sin(elapsed * 10)) * 0.045 : 0;
     armPivots[0].rotation.z = 0;
     armPivots[1].rotation.z = 0;
@@ -3108,7 +3965,7 @@ function animate() {
     drop.mesh.rotation.y += delta * 0.9;
   });
 
-  const cameraFocusHeight = swimming ? 1 : 2.1;
+  const cameraFocusHeight = swimming ? 0.8 : 2.1;
   cameraTarget.set(avatar.position.x, avatar.position.y + cameraFocusHeight, avatar.position.z);
   const horizontalDistance = Math.cos(cameraPitch) * cameraDistance;
   cameraPosition.set(
@@ -3119,14 +3976,17 @@ function animate() {
   camera.position.lerp(cameraPosition, 1 - Math.exp(-7 * delta));
   camera.lookAt(cameraTarget);
 
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  const pixelRatio = Math.min(window.devicePixelRatio, 1.8);
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(window.innerWidth, window.innerHeight);
   drawWorldMap(worldMinimapCanvas, false);
   if (!worldMapModal.hidden) drawWorldMap();
 });

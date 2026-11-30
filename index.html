@@ -22,6 +22,7 @@
           <div>
             <p class="eyebrow">CURRENT LOCATION</p>
             <h2 id="town-name">Starter Village</h2>
+            <p id="multiplayer-status" class="multiplayer-status" role="status">Connecting to co-op...</p>
           </div>
           <span class="location-icon" aria-hidden="true">⌖</span>
         </section>
@@ -83,7 +84,7 @@
 
         <div class="controls-hint">
           <div class="mouse-icon" aria-hidden="true"><span></span></div>
-          <p><strong>Click for unlimited mouse-look</strong><br />M world map <span class="hint-divider">/</span> C cast Ember Bolt <span class="hint-divider">/</span> H eat food<br />E interact <span class="hint-divider">/</span> Right-click release mouse</p>
+          <p><strong>Click for unlimited mouse-look</strong><br />M world map <span class="hint-divider">/</span> T return home <span class="hint-divider">/</span> C cast Ember Bolt <span class="hint-divider">/</span> H eat food<br />E interact <span class="hint-divider">/</span> X pick up placed items <span class="hint-divider">/</span> Right-click release mouse</p>
         </div>
 
         <div class="movement-hint" aria-label="Movement controls">
@@ -123,6 +124,10 @@
               <div><strong>Mana tonic</strong><span>Restore 50 mana · Costs 12 coins</span></div>
               <button type="button" data-buy="mana">Buy</button>
             </div>
+            <div class="shop-item">
+              <div><strong>Heart upgrade</strong><span>Permanently add 1 heart · Costs 30 coins</span></div>
+              <button type="button" data-buy="heart">Buy</button>
+            </div>
           </div>
           <p class="shop-footnote">Press Escape or click × to leave the shop.</p>
         </div>
@@ -132,9 +137,11 @@
           <button id="world-map-close" class="shop-close" type="button" aria-label="Close world map">×</button>
           <p class="eyebrow">ASTERRA FRONTIER</p>
           <h2 id="world-map-title">World Map</h2>
-          <canvas id="world-map-canvas" width="1000" height="680" aria-label="Map showing villages, shop, houses, and your position"></canvas>
+          <canvas id="world-map-canvas" width="1000" height="680" aria-label="Map showing towns, dungeon entrances, landmarks, shop, houses, and your position"></canvas>
           <div class="map-legend">
             <span><i class="map-key village-key"></i>Village</span>
+            <span><i class="map-key dungeon-key"></i>Dungeon entrance</span>
+            <span><i class="map-key landmark-key"></i>Landmark</span>
             <span><i class="map-key shop-key"></i>Shop</span>
             <span><i class="map-key home-key"></i>Your home</span>
             <span><i class="map-key player-key"></i>You</span>

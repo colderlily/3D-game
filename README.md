@@ -1,6 +1,6 @@
 # Realms of Asterra
 
-A browser-based, third-person 3D open-world game starter built with JavaScript, Three.js, and Vite. Its original, colorful cel-shaded art direction brings a storybook feel to a broad frontier with rolling hills, a cactus-dotted desert, a palm-lined beach village, and a mountain settlement built against carved cliff faces. Five widely spaced towns, four major dungeons, and seven remote landmarks are connected by trails. Discover hidden relics, fight hostile creatures, and explore a world that blocks movement through solid scenery.
+A browser-based, third-person 3D open-world game starter built with JavaScript, Three.js, and Vite. Its original, colorful cel-shaded art direction brings a storybook feel to a broad frontier with rolling hills, a cactus-dotted desert, a palm-lined beach village, and a mountain settlement built against carved cliff faces. Five widely spaced towns, four explorable dungeons, and eight remote landmarks—including a climbable mountain and a volcano—are connected by trails. Dungeon entrances are marked on the world map. Discover hidden relics, fight hostile creatures, and explore a world that blocks movement through solid scenery.
 
 ## Requirements
 
@@ -21,7 +21,8 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 
 - **Move:** WASD or the arrow keys
 - **Look:** Click the game view to capture the mouse, then move it freely
-- **World map:** See the live minimap in the corner; click it or press M for the full map with towns, shop, inn, placed homes, and your position
+- **World map:** See the live minimap in the corner; click it or press M for the full map with towns, dungeon entrances, landmarks, shop, inn, placed homes, and your position
+- **Return home:** Press T to teleport to your most recently placed house
 - **Release the mouse:** Right-click
 - **Use tools:** 1 sword, 2 woodcutter axe, 3 shovel, 4 bow, 5 shears
 - **Use the Relic Axe:** Q switches between it and the sword after forging
@@ -32,10 +33,10 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 - **Drink:** G near the shore or in the water; you start with one reusable water filter shown in your item bar
 - **Shop:** Press E beside Sana the Merchant in Desert Town to buy spells and tonics with coins
 - **Cast magic:** Press C after buying Ember Bolt; it costs 25 mana and mana regenerates over time
-- **Shop:** E beside Sana the Merchant in Desert Town; buy Ember Bolt, health tonics, and mana tonics with coins
+- **Shop:** E beside Sana the Merchant in Desert Town; buy Ember Bolt, health and mana tonics, or permanent heart upgrades for 30 coins each (up to 20 hearts)
 - **Cast magic:** Press C after learning Ember Bolt; it costs 25 mana and mana slowly regenerates
 - **Chop trees:** Face a nearby tree and click with the woodcutter axe
-- **Dig:** Click with the shovel near a dirt mound
+- **Dig:** Equip the shovel and click open land to collect dirt; buried mounds also uncover coins
 - **Shoot:** Click with the bow to fire an arrow
 - **Talk/open doors/climb:** E when the prompt appears
 - **Climb:** Approach the mountain ladder, press E, then use W/S
@@ -47,12 +48,15 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 - **Craft a house kit:** E at the Starter Village crafting table (cost: 10 wood)
 - **Place your crafting table item:** Press 6; you start with one
 - **Sleep:** E at the bed inside the first Starter Village house
+- **Pick up placed items:** Stand near your crafting table, bed, or house and press X to return it to your inventory; press E at a bed to sleep
 
-Movement is clamped to the expanded map and collides with buildings, trees, rocks, landmarks, and enemies. You can walk up and over the rolling hills and desert dunes while the character follows the changing ground height. The eastern channel is swimmable and leads to Tidewatch Isle and Shellrest Island. The mountain ladder lets you climb to a lookout ledge. Townsfolk can be spoken to with E for local guidance. Chop trees for wood, dig marked mounds for dirt and coin drops, and use the bow to hit enemies from a distance. House and dungeon gates open when you approach and press E. Sleep at the Starter Village inn to restore health. Walk near glowing relics to collect them; spend five with R to forge the stronger Relic Axe. Enemies pursue and attack when approached; defeat them to find additional relics and coins.
+Movement is clamped to the expanded map and collides with buildings, trees, rocks, landmarks, and enemies. You can walk up and over the rolling hills, desert dunes, and the large mountain while the character follows the changing ground height. Swim east through the channel to reach Tidewatch Isle, Shellrest Island, Emberfall Reach, and Dawnspire Isle. The two new outer islands have broad beaches, forest groves, villages, and climbable peaks. Townsfolk can be spoken to with E for local guidance. Chop trees for wood, dig open ground for dirt, and uncover buried mounds for coins. House and dungeon gates open when you approach and press E. Each of the four surface dungeon gates transports you to The Deepvault, a vast shared dungeon. Fight its guardians, collect relics, then press E at its return gate to go back to the same entrance. Sleep at the Starter Village inn to restore health. Walk near glowing relics to collect them; spend five with R to forge the stronger Relic Axe. Enemies pursue and attack when approached; defeat them to find additional relics and coins. If defeated, you return to your placed house; if you pick it up, your next home becomes your respawn point.
+
+Co-op players who open the same running game link can see each other's adventurers. Players cannot damage one another; combat and saved progress remain local to each browser.
 
 You begin with one house kit and one crafting-table item. Place the house with B on clear land or place the table item with 6. Visit a crafting table and press E to craft another house kit for 10 wood.
 
-Town houses are 50% larger than their original size, and player-built houses are now three times larger than before. Your reusable water filter is included in your starting inventory; use G near water to drink.
+Town and player-built houses are back to their original size. Your reusable water filter is included in your starting inventory; use G near water to drink.
 
 Shear sheep with tool 5 to collect wool. At a crafting table, press F to make a bed from 3 wood and 3 wool, then press 7 to place it.
 
@@ -64,7 +68,7 @@ Game progress automatically saves in this browser, including your location, inve
 
 The live minimap in the corner shows towns, Sana's shop, your home locations, and your current position. Click it or press M to open the full world map; press Escape or M to close it.
 
-Standard monsters are back to their original size. Three Boar Brutes roam the frontier at three times the standard monster size; they hit harder and need more strikes to defeat. Defeated enemies drop gold coins; walk over the coins to add their value to the HUD money counter. Town houses are 50% larger than their original size, and player-built houses are three times larger than their previous build size.
+Standard monsters are back to their original size. Three Boar Brutes roam the frontier at three times the standard monster size; they hit harder and need more strikes to defeat. Defeated enemies drop gold coins; walk over the coins to add their value to the HUD money counter.
 
 ## Towns
 
@@ -75,6 +79,8 @@ Standard monsters are back to their original size. Three Boar Brutes roam the fr
 - Coastal Town
 - Tidewatch Isle
 - Shellrest Island
+- Emberfall Reach
+- Dawnspire Isle
 
 ## Major dungeons
 
@@ -89,6 +95,7 @@ Standard monsters are back to their original size. Three Boar Brutes roam the fr
 - Whispering Grove
 - Fallen Giant
 - Starfall Crater
+- Emberfall Volcano
 - Sunspire Observatory
 - Old Stone Bridge
 - Mosslight Spring
