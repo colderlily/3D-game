@@ -125,11 +125,11 @@ renderer.domElement.setAttribute('aria-label', '3D game world. Move the mouse to
 renderer.domElement.tabIndex = 0;
 game.prepend(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xdce9f2, 0x5d5945, 1.3));
-const skyFill = new THREE.DirectionalLight(0xa7c7ed, 0.65);
+scene.add(new THREE.HemisphereLight(0xdce9f2, 0x536443, 1.35));
+const skyFill = new THREE.DirectionalLight(0xb9d8ff, 0.72);
 skyFill.position.set(45, 28, -55);
 scene.add(skyFill);
-const sunlight = new THREE.DirectionalLight(0xffdfb1, 3.4);
+const sunlight = new THREE.DirectionalLight(0xffe6af, 3.6);
 sunlight.position.set(-55, 85, 28);
 sunlight.castShadow = true;
 sunlight.shadow.mapSize.set(3072, 3072);
@@ -275,12 +275,12 @@ function terrainSurfaceHeightAt(x, z) {
 const terrainGeometry = new THREE.PlaneGeometry(420, 420, 220, 220);
 const terrainPositions = terrainGeometry.attributes.position;
 const terrainColors = new Float32Array(terrainPositions.count * 3);
-const terrainBase = new THREE.Color(0x91ad68);
+const terrainBase = new THREE.Color(0x83b85b);
 const terrainBiomes = [
-  { x: -140, z: -115, radius: 72, color: new THREE.Color(0x6f955b) },
-  { x: 130, z: -100, radius: 76, color: new THREE.Color(0xd5b773) },
-  { x: -140, z: 140, radius: 76, color: new THREE.Color(0x87927c) },
-  { x: 145, z: 125, radius: 68, color: new THREE.Color(0x83b4a9) },
+  { x: -140, z: -115, radius: 72, color: new THREE.Color(0x397d4e) },
+  { x: 130, z: -100, radius: 76, color: new THREE.Color(0xe4b958) },
+  { x: -140, z: 140, radius: 76, color: new THREE.Color(0x9ca7a0) },
+  { x: 145, z: 125, radius: 68, color: new THREE.Color(0x55aaa0) },
 ];
 for (let i = 0; i < terrainPositions.count; i += 1) {
   const x = terrainPositions.getX(i);
@@ -1355,7 +1355,7 @@ for (const spot of grassSpots) {
     grassBlade.scale.set(scale, scale, scale);
     grassBlade.updateMatrix();
     grassBlades.setMatrixAt(grassBladeIndex, grassBlade.matrix);
-    grassTint.setHSL(0.24 + random() * 0.045, 0.38 + random() * 0.2, 0.3 + random() * 0.17);
+    grassTint.setHSL(0.25 + random() * 0.055, 0.48 + random() * 0.2, 0.36 + random() * 0.2);
     grassBlades.setColorAt(grassBladeIndex, grassTint);
     grassBladeIndex += 1;
   }

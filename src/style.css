@@ -1076,3 +1076,198 @@ kbd {
   .tool-slot { font-size: 7px; }
   .location-card { top: 79px; }
 }
+
+:root {
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  color: #fff8df;
+  background: #193744;
+}
+
+#hud::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at center, transparent 48%, #102c382e 100%);
+  content: "";
+  pointer-events: none;
+}
+
+.brand {
+  text-shadow: 0 2px 14px #14303dbb;
+}
+
+.brand-mark,
+.equipment-icon {
+  border-color: #f2d89a99;
+  background: linear-gradient(145deg, #f3d9962b, #5ac1ad22);
+  color: #ffe4a3;
+  box-shadow: inset 0 0 14px #f4d5911b, 0 3px 14px #0f2d3580;
+}
+
+.brand h1 span,
+.eyebrow,
+.location-icon,
+.equipment-detail span {
+  color: #f2d38c;
+}
+
+.location-card,
+.equipment-card,
+.health-card,
+.progress-card,
+.tool-bar,
+.world-minimap,
+.chat-panel,
+.shop-panel,
+.world-map-panel {
+  border-color: #f1d59488;
+  border-radius: 5px;
+  background: linear-gradient(145deg, #15333bdc, #23452fe8);
+  box-shadow: 0 12px 32px #10242b70, inset 0 1px #fff3d51c;
+  backdrop-filter: blur(7px);
+}
+
+.location-card h2,
+.equipment-card h2,
+.health-heading strong,
+.progress-card strong,
+.resource-slots b,
+.shop-panel h2,
+.world-map-panel h2 {
+  color: #fff4d1;
+}
+
+.multiplayer-status,
+.equipment-detail,
+.progress-card > span:not(.progress-divider),
+.resource-slots span,
+.map-legend {
+  color: #d7dfbf;
+}
+
+.world-minimap > span,
+.health-heading,
+.hydration-heading {
+  color: #f0d79d;
+}
+
+.world-minimap:hover,
+.chat-panel:focus-within {
+  border-color: #ffe6a9;
+  box-shadow: 0 0 18px #f1d59440, 0 12px 32px #10242b70;
+}
+
+.tool-slot {
+  transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.tool-slot.active {
+  border-color: #ffe1a0;
+  background: linear-gradient(135deg, #f2d0874a, #56b5a533);
+  color: #fff5d5;
+  box-shadow: inset 0 0 12px #f2d08720;
+  transform: translateY(-2px);
+}
+
+.tool-slot kbd,
+.hint-divider,
+.movement-hint .move-label {
+  color: #f0d28e;
+}
+
+kbd {
+  border-color: #f1d59477;
+  border-radius: 3px;
+  background: #153540dc;
+  color: #fff4d1;
+}
+
+.hydration-track {
+  background: #b5c5a132;
+}
+
+.hydration-track span {
+  background: linear-gradient(90deg, #4daea3, #91d29b);
+}
+
+.mana-track span {
+  background: linear-gradient(90deg, #6e8fe2, #c0a3f1);
+}
+
+.heart {
+  color: #f17862;
+  text-shadow: 0 0 8px #f1786255;
+}
+
+.heart.empty {
+  color: #d9e0ca4a;
+}
+
+.chat-header {
+  border-color: #f1d59444;
+}
+
+.chat-toggle,
+.chat-form input {
+  border-color: #f1d59466;
+  background: #102b34cc;
+  color: #fff4d1;
+}
+
+.chat-form button,
+.shop-item button {
+  border-color: #f1d594aa;
+  background: linear-gradient(145deg, #b78546, #8b633d);
+  color: #fff5dc;
+}
+
+.chat-form button:hover,
+.shop-item button:not(:disabled):hover {
+  filter: brightness(1.12);
+}
+
+#toast,
+.interaction-prompt {
+  border-color: #f1d594aa;
+  background: linear-gradient(145deg, #15333bf2, #23452ff5);
+  color: #fff4d1;
+}
+
+.loading-screen {
+  background: radial-gradient(ellipse at 50% 40%, #4f9a9c, transparent 58%),
+    linear-gradient(155deg, #285678, #1d484f 62%, #9a6846);
+}
+
+.loading-emblem {
+  background: linear-gradient(145deg, #f3d99636, #5ac1ad2b);
+  box-shadow: 0 0 32px #f2d89535;
+}
+
+.loading-screen p {
+  color: #fff1ca;
+}
+
+.loading-track span {
+  background: linear-gradient(90deg, #eacb83, #a5e0bb);
+}
+
+.shop-modal,
+.world-map-modal {
+  background: #0e242bbd;
+  backdrop-filter: blur(5px);
+}
+
+.shop-item {
+  border-color: #e8d0923d;
+  background: #d5e1c20d;
+}
+
+.shop-item strong {
+  color: #fff4d1;
+}
+
+.map-legend,
+.shop-item span,
+.shop-footnote {
+  color: #d7dfbf;
+}
