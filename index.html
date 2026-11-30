@@ -32,12 +32,51 @@
             <p class="eyebrow">EQUIPPED ARMOR</p>
             <h2>Wayfarer Set</h2>
             <p class="equipment-detail">Starter armor <span>·</span> Full set</p>
+            <p id="weapon-status" class="equipment-detail">Wayfarer Sword · 5 relics to forge</p>
+          </div>
+        </section>
+
+        <section class="health-card" aria-label="Player health">
+          <div class="health-heading"><span>VITALITY</span><strong id="health-value">100 / 100</strong></div>
+          <div id="heart-row" class="heart-row" role="img" aria-label="10 hearts"></div>
+          <div class="hydration-heading"><span>HYDRATION</span><strong id="water-value">100%</strong></div>
+          <div class="hydration-track"><span id="water-fill"></span></div>
+        </section>
+
+        <section class="progress-card" aria-live="polite">
+          <span>DISCOVERIES</span>
+          <strong><b id="discovery-count">0</b> / <i id="discovery-total">0</i></strong>
+          <span class="progress-divider"></span>
+          <span>RELICS</span>
+          <strong id="relic-count">0</strong>
+          <span>COINS</span>
+          <strong id="money-count">0</strong>
+        </section>
+
+        <section class="tool-bar" aria-label="Tools and resources">
+          <div class="tool-slots">
+            <span class="tool-slot active" data-tool="Wayfarer Sword"><kbd>1</kbd> Sword</span>
+            <span class="tool-slot" data-tool="Woodcutter Axe"><kbd>2</kbd> Axe</span>
+            <span class="tool-slot" data-tool="Shovel"><kbd>3</kbd> Shovel</span>
+            <span class="tool-slot" data-tool="Bow"><kbd>4</kbd> Bow</span>
+            <span class="tool-slot" data-tool="Shears"><kbd>5</kbd> Shears</span>
+            <span class="tool-slot item-slot"><kbd>6</kbd> Table ×<b id="table-count">1</b></span>
+            <span class="tool-slot item-slot"><kbd>7</kbd> Bed ×<b id="bed-count">0</b></span>
+          </div>
+          <div class="resource-slots">
+            <span>DIRT <b id="dirt-count">0</b></span>
+            <span>WOOD <b id="wood-count">0</b></span>
+            <span>WOOL <b id="wool-count">0</b></span>
+            <span>FOOD <b id="food-count">0</b></span>
+            <span>FILTER <b id="filter-count">1</b></span>
+            <span>COINS <b id="bar-money-count">0</b></span>
+            <span>HOUSE <b id="house-count">1</b></span>
           </div>
         </section>
 
         <div class="controls-hint">
           <div class="mouse-icon" aria-hidden="true"><span></span></div>
-          <p><strong>Click to explore</strong><br />Mouse-look <span class="hint-divider">/</span> Esc to release</p>
+          <p><strong>Click for unlimited mouse-look</strong><br />H eat food <span class="hint-divider">/</span> G drink filtered water <span class="hint-divider">/</span> E interact<br />Right-click release mouse <span class="hint-divider">/</span> 5 shears</p>
         </div>
 
         <div class="movement-hint" aria-label="Movement controls">
@@ -54,12 +93,17 @@
         </div>
 
         <div id="crosshair" aria-hidden="true"><span></span><i></i></div>
+        <div id="locked-pointer" aria-hidden="true"></div>
+        <div id="interaction-prompt" class="interaction-prompt" role="status"></div>
         <div id="toast" role="status"></div>
       </div>
       <div id="loading" class="loading-screen">
         <div class="loading-emblem">A</div>
         <p>Preparing the frontier</p>
         <div class="loading-track"><span></span></div>
+      </div>
+      <div id="sleep-overlay" class="sleep-overlay" aria-live="polite">
+        <p>Resting at the inn...</p>
       </div>
       <noscript>This game requires JavaScript and WebGL to run.</noscript>
     </div>
