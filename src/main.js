@@ -51,21 +51,32 @@ const chatMessages = document.querySelector('#chat-messages');
 const chatFeedback = document.querySelector('#chat-feedback');
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xa9c5d2);
-scene.fog = new THREE.Fog(0xa9c5d2, 210, 490);
+scene.background = new THREE.Color(0x83bce4);
+scene.fog = new THREE.Fog(0x83bce4, 225, 520);
+
+const toonGradient = new THREE.DataTexture(
+  new Uint8Array([72, 118, 166, 211, 255]),
+  5,
+  1,
+  THREE.RedFormat,
+);
+toonGradient.minFilter = THREE.NearestFilter;
+toonGradient.magFilter = THREE.NearestFilter;
+toonGradient.generateMipmaps = false;
+toonGradient.needsUpdate = true;
 
 const materialCache = new Map();
 const makeMaterial = (color, roughness = 0.84, metalness = 0.02, map = null) => {
-  const key = `${color}:${roughness}:${metalness}:${map?.uuid ?? ''}`;
+  const isMetal = metalness >= 0.6;
+  const key = `${color}:${isMetal ? roughness : 'toon'}:${isMetal ? metalness : ''}:${map?.uuid ?? ''}`;
   if (!materialCache.has(key)) {
-    materialCache.set(key, new THREE.MeshStandardMaterial({
-      color,
-      roughness,
-      metalness,
-      map,
-      bumpMap: map,
-      bumpScale: map ? 0.012 : 0,
-    }));
+    materialCache.set(key, isMetal
+      ? new THREE.MeshStandardMaterial({
+        color, roughness, metalness, map, bumpMap: map, bumpScale: map ? 0.012 : 0,
+      })
+      : new THREE.MeshToonMaterial({
+        color, gradientMap: toonGradient, map, bumpMap: map, bumpScale: map ? 0.012 : 0,
+      }));
   }
   return materialCache.get(key);
 };
@@ -86,14 +97,14 @@ const sky = new THREE.Mesh(
       varying vec3 vDirection;
       void main() {
         float height = smoothstep(-0.12, 0.72, vDirection.y);
-        vec3 horizon = vec3(0.83, 0.79, 0.69);
-        vec3 zenith = vec3(0.28, 0.5, 0.68);
+        vec3 horizon = vec3(0.69, 0.82, 0.94);
+        vec3 zenith = vec3(0.1, 0.34, 0.67);
         vec3 skyColor = mix(horizon, zenith, height);
         float sun = max(dot(normalize(vDirection), normalize(vec3(-0.5, 0.48, 0.7))), 0.0);
         float glow = pow(sun, 36.0);
         float disk = smoothstep(0.99945, 0.99978, sun);
-        skyColor += vec3(1.0, 0.69, 0.4) * glow * 0.3;
-        skyColor += vec3(1.0, 0.9, 0.68) * disk;
+        skyColor += vec3(1.0, 0.68, 0.34) * glow * 0.42;
+        skyColor += vec3(1.0, 0.94, 0.77) * disk;
         gl_FragColor = vec4(skyColor, 1.0);
       }
     `,
@@ -137,9 +148,9 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.18,
+  0.25,
   0.55,
-  0.88,
+  0.84,
 ));
 composer.addPass(new OutputPass());
 
@@ -189,13 +200,13 @@ const surfaceTextures = {
 };
 
 const materials = {
-  grass: new THREE.MeshStandardMaterial({
+  grass: new THREE.MeshToonMaterial({
     color: 0xffffff,
+    gradientMap: toonGradient,
     map: surfaceTextures.grass,
     bumpMap: surfaceTextures.grass,
     bumpScale: 0.025,
     vertexColors: true,
-    roughness: 0.96,
   }),
   path: makeMaterial(0xc9ae79, 0.98, 0, surfaceTextures.dirt),
   wood: makeMaterial(0x805536, 0.86, 0, surfaceTextures.wood),
@@ -203,7 +214,10 @@ const materials = {
   stone: makeMaterial(0x969b91, 0.94, 0, surfaceTextures.stone),
   leaf: makeMaterial(0x4f794d, 0.92, 0, surfaceTextures.foliage),
   sand: makeMaterial(0xd5b773, 0.98, 0, surfaceTextures.sand),
-  water: new THREE.MeshStandardMaterial({ color: 0x5ca7ad, roughness: 0.28, metalness: 0.12 }),
+  water: new THREE.MeshToonMaterial({
+    color: 0x5ca7ad,
+    gradientMap: toonGradient,
+  }),
 };
 
 const waterUniforms = { uTime: { value: 0 } };
@@ -231,9 +245,9 @@ const animatedWaterMaterial = new THREE.ShaderMaterial({
       float ripples = sin(vWorldPosition.x * 0.17 + vWorldPosition.z * 0.11 + uTime * 1.1);
       float shallow = smoothstep(-0.65, 0.75, swell);
       float crest = smoothstep(0.58, 0.95, swell + ripples * 0.12);
-      vec3 deepColor = vec3(0.025, 0.2, 0.25);
-      vec3 shallowColor = vec3(0.12, 0.48, 0.45);
-      vec3 crestColor = vec3(0.56, 0.78, 0.68);
+      vec3 deepColor = vec3(0.025, 0.17, 0.39);
+      vec3 shallowColor = vec3(0.08, 0.43, 0.66);
+      vec3 crestColor = vec3(0.66, 0.87, 0.97);
       vec3 color = mix(deepColor, shallowColor, shallow);
       color = mix(color, crestColor, crest * 0.36);
       vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
@@ -1201,9 +1215,9 @@ flowerPetals.forEach((petals) => { petals.instanceMatrix.needsUpdate = true; });
 scene.add(flowerStem, flowerCenter, ...flowerPetals);
 
 const clouds = [];
-const cloudMaterial = new THREE.MeshStandardMaterial({
+const cloudMaterial = new THREE.MeshToonMaterial({
   color: 0xf6f5f0,
-  roughness: 1,
+  gradientMap: toonGradient,
   transparent: true,
   opacity: 0.86,
   depthWrite: false,
@@ -1282,11 +1296,26 @@ function overlapsExistingCollider(x, z, padding) {
   });
 }
 
-const grassBladeGeometry = new THREE.ConeGeometry(0.055, 0.36, 3);
-grassBladeGeometry.translate(0, 0.18, 0);
+const grassBladeGeometry = new THREE.ConeGeometry(0.07, 0.62, 3);
+grassBladeGeometry.translate(0, 0.31, 0);
+const grassWindUniforms = { uWindTime: { value: 0 } };
+const grassBladeMaterial = makeMaterial(0xffffff, 0.96, 0, surfaceTextures.foliage);
+grassBladeMaterial.onBeforeCompile = (shader) => {
+  shader.uniforms.uWindTime = grassWindUniforms.uWindTime;
+  shader.vertexShader = `uniform float uWindTime;\n${shader.vertexShader}`;
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <begin_vertex>',
+    `#include <begin_vertex>
+      vec4 grassOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float grassGust = sin(uWindTime * 1.2 + grassOrigin.x * 0.15 + grassOrigin.z * 0.12);
+      transformed.x += grassGust * position.y * 0.34;
+      transformed.z += cos(uWindTime + grassOrigin.x * 0.09) * position.y * 0.16;`,
+  );
+};
+grassBladeMaterial.customProgramCacheKey = () => 'asterra-grass-wind-v1';
 const grassBlades = new THREE.InstancedMesh(
   grassBladeGeometry,
-  makeMaterial(0xffffff, 0.96, 0, surfaceTextures.foliage),
+  grassBladeMaterial,
   6600,
 );
 grassBlades.castShadow = false;
@@ -4096,10 +4125,11 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
   elapsed += delta;
   waterUniforms.uTime.value = elapsed;
+  grassWindUniforms.uWindTime.value = elapsed;
   trees.forEach(({ mesh }, index) => {
     const breeze = elapsed * 0.55 + index * 1.73;
-    mesh.rotation.z = Math.sin(breeze) * 0.012;
-    mesh.rotation.x = Math.cos(breeze * 0.82) * 0.006;
+    mesh.rotation.z = Math.sin(breeze) * 0.035;
+    mesh.rotation.x = Math.cos(breeze * 0.82) * 0.016;
   });
   clouds.forEach((cloud) => {
     cloud.position.x += delta * 0.65;
