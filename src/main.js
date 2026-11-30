@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { containsProfanity } from './chat-filter.js';
 import './style.css';
 
 const game = document.querySelector('#game');
@@ -42,28 +43,24 @@ const worldMapClose = document.querySelector('#world-map-close');
 const worldMapButton = document.querySelector('#world-map-button');
 const worldMinimapCanvas = document.querySelector('#world-minimap-canvas');
 const multiplayerStatus = document.querySelector('#multiplayer-status');
+const chatPanel = document.querySelector('#chat-panel');
+const chatToggle = document.querySelector('#chat-toggle');
+const chatInput = document.querySelector('#chat-input');
+const chatForm = document.querySelector('#chat-form');
+const chatMessages = document.querySelector('#chat-messages');
+const chatFeedback = document.querySelector('#chat-feedback');
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xb7cfc2);
-scene.fog = new THREE.Fog(0xb7cfc2, 145, 370);
-
-const toonGradient = new THREE.DataTexture(
-  new Uint8Array([90, 150, 210, 255]),
-  4,
-  1,
-  THREE.RedFormat,
-);
-toonGradient.minFilter = THREE.NearestFilter;
-toonGradient.magFilter = THREE.NearestFilter;
-toonGradient.generateMipmaps = false;
-toonGradient.needsUpdate = true;
+scene.background = new THREE.Color(0xa9c5d2);
+scene.fog = new THREE.Fog(0xa9c5d2, 190, 460);
 
 const materialCache = new Map();
-const makeMaterial = (color) => {
-  if (!materialCache.has(color)) {
-    materialCache.set(color, new THREE.MeshToonMaterial({ color, gradientMap: toonGradient }));
+const makeMaterial = (color, roughness = 0.84, metalness = 0.02) => {
+  const key = `${color}:${roughness}:${metalness}`;
+  if (!materialCache.has(key)) {
+    materialCache.set(key, new THREE.MeshStandardMaterial({ color, roughness, metalness }));
   }
-  return materialCache.get(color);
+  return materialCache.get(key);
 };
 
 const sky = new THREE.Mesh(
@@ -82,11 +79,11 @@ const sky = new THREE.Mesh(
       varying vec3 vDirection;
       void main() {
         float height = smoothstep(-0.12, 0.72, vDirection.y);
-        vec3 horizon = vec3(0.91, 0.83, 0.65);
-        vec3 zenith = vec3(0.37, 0.66, 0.75);
+        vec3 horizon = vec3(0.83, 0.79, 0.69);
+        vec3 zenith = vec3(0.28, 0.5, 0.68);
         vec3 skyColor = mix(horizon, zenith, height);
-        float glow = pow(max(dot(normalize(vDirection), normalize(vec3(-0.5, 0.48, 0.7))), 0.0), 30.0);
-        skyColor += vec3(1.0, 0.74, 0.43) * glow * 0.28;
+        float glow = pow(max(dot(normalize(vDirection), normalize(vec3(-0.5, 0.48, 0.7))), 0.0), 48.0);
+        skyColor += vec3(1.0, 0.74, 0.48) * glow * 0.34;
         gl_FragColor = vec4(skyColor, 1.0);
       }
     `,
@@ -102,21 +99,22 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.12;
 renderer.domElement.setAttribute('aria-label', '3D game world. Move the mouse to look and use the keyboard to explore.');
 renderer.domElement.tabIndex = 0;
 game.prepend(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xe4f3ea, 0x68714f, 2.2));
-const sunlight = new THREE.DirectionalLight(0xffe4ba, 2.9);
+scene.add(new THREE.HemisphereLight(0xdce9f2, 0x5d5945, 1.45));
+const sunlight = new THREE.DirectionalLight(0xffdfb1, 3.4);
 sunlight.position.set(-55, 85, 28);
 sunlight.castShadow = true;
-sunlight.shadow.mapSize.set(2048, 2048);
+sunlight.shadow.mapSize.set(3072, 3072);
 sunlight.shadow.camera.left = -150;
 sunlight.shadow.camera.right = 150;
 sunlight.shadow.camera.top = 150;
 sunlight.shadow.camera.bottom = -150;
 sunlight.shadow.normalBias = 0.035;
+sunlight.shadow.bias = -0.00008;
 scene.add(sunlight);
 scene.add(sunlight.target);
 
@@ -131,14 +129,43 @@ composer.addPass(new UnrealBloomPass(
 composer.addPass(new OutputPass());
 
 const materials = {
-  grass: new THREE.MeshToonMaterial({ gradientMap: toonGradient, vertexColors: true }),
+  grass: new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: (() => {
+      const size = 128;
+      const data = new Uint8Array(size * size * 4);
+      for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+          const index = (y * size + x) * 4;
+          const broadNoise = Math.sin((x / size) * Math.PI * 8) * Math.cos((y / size) * Math.PI * 6);
+          const fineNoise = Math.sin((x * 17 + y * 11) * Math.PI / size)
+            * Math.cos((x * 7 - y * 19) * Math.PI / size);
+          const shade = Math.round(242 + broadNoise * 3 + fineNoise * 5);
+          data[index] = shade;
+          data[index + 1] = shade;
+          data[index + 2] = shade;
+          data[index + 3] = 255;
+        }
+      }
+      const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(56, 56);
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      texture.needsUpdate = true;
+      return texture;
+    })(),
+    vertexColors: true,
+    roughness: 0.96,
+  }),
   path: makeMaterial(0xc9ae79),
   wood: makeMaterial(0x805536),
   roof: makeMaterial(0xb56d48),
   stone: makeMaterial(0x969b91),
   leaf: makeMaterial(0x4f794d),
   sand: makeMaterial(0xd5b773),
-  water: new THREE.MeshToonMaterial({ color: 0x5ca7ad, gradientMap: toonGradient }),
+  water: new THREE.MeshStandardMaterial({ color: 0x5ca7ad, roughness: 0.28, metalness: 0.12 }),
 };
 
 const waterUniforms = { uTime: { value: 0 } };
@@ -1081,7 +1108,14 @@ flowerCenter.instanceMatrix.needsUpdate = true;
 flowerPetals.forEach((petals) => { petals.instanceMatrix.needsUpdate = true; });
 scene.add(flowerStem, flowerCenter, ...flowerPetals);
 
-const cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xf2eee0, transparent: true, opacity: 0.82 });
+const clouds = [];
+const cloudMaterial = new THREE.MeshStandardMaterial({
+  color: 0xf2eee0,
+  roughness: 1,
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+});
 for (let i = 0; i < 12; i += 1) {
   const cloud = new THREE.Group();
   const x = random() * 460 - 230;
@@ -1090,13 +1124,14 @@ for (let i = 0; i < 12; i += 1) {
   cloud.scale.set(1.8 + random() * 1.8, 0.42 + random() * 0.2, 1);
   for (let puff = 0; puff < 4; puff += 1) {
     const shape = new THREE.Mesh(
-      new THREE.SphereGeometry(3 + random() * 1.8, 10, 8),
+      new THREE.SphereGeometry(3 + random() * 1.8, 16, 12),
       cloudMaterial,
     );
     shape.position.set((puff - 1.5) * 3.4, random() * 1.2, random() * 1.5);
     cloud.add(shape);
   }
   scene.add(cloud);
+  clouds.push(cloud);
 }
 
 for (let i = 0; i < 300; i += 1) {
@@ -1347,6 +1382,20 @@ function equipTool(name) {
 function switchWeapon() {
   if (!ownsRelicAxe) {
     showToast('Collect 5 relics, then press R to forge the Relic Axe');
+    return;
+  }
+  if (chatPanel.contains(document.activeElement)) {
+    if (event.code === 'Escape' && document.activeElement === chatInput) {
+      event.preventDefault();
+      chatInput.blur();
+    }
+    return;
+  }
+  if (event.code === 'Enter' && !event.repeat) {
+    event.preventDefault();
+    keys.clear();
+    if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+    chatInput.focus();
     return;
   }
   equipTool(currentWeapon === 'Relic Axe' ? 'Wayfarer Sword' : 'Relic Axe');
@@ -3667,10 +3716,60 @@ if (respawnHouse) {
 drawWorldMap(worldMinimapCanvas, false);
 let autosaveTimer = 0;
 const remotePlayers = new Map();
+const maximumChatMessages = 50;
 let multiplayerSocket = null;
 let multiplayerSelfId = null;
 let multiplayerReconnectTimer = null;
 let multiplayerSendTimer = 0;
+
+function setChatFeedback(message, isError = false) {
+  chatFeedback.textContent = message;
+  chatFeedback.dataset.error = String(isError);
+}
+
+function appendChatMessage(message) {
+  if (typeof message.player?.name !== 'string' || typeof message.text !== 'string') return;
+  const entry = document.createElement('li');
+  entry.className = 'chat-message';
+  const playerName = document.createElement('strong');
+  playerName.textContent = message.player.name;
+  entry.append(playerName, document.createTextNode(message.text));
+  chatMessages.append(entry);
+  while (chatMessages.children.length > maximumChatMessages) {
+    chatMessages.firstElementChild?.remove();
+  }
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  setChatFeedback('Keep it friendly—profanity is blocked.');
+}
+
+function sendChatMessage(event) {
+  event.preventDefault();
+  const text = chatInput.value.trim();
+  if (!text) return;
+  if (containsProfanity(text)) {
+    setChatFeedback('That message was not sent. Please keep chat friendly.', true);
+    return;
+  }
+  if (multiplayerSocket?.readyState !== WebSocket.OPEN) {
+    setChatFeedback('Chat is unavailable while co-op reconnects.', true);
+    return;
+  }
+  multiplayerSocket.send(JSON.stringify({ type: 'chat', text }));
+  chatInput.value = '';
+  setChatFeedback('Message sent.');
+}
+
+chatForm.addEventListener('submit', sendChatMessage);
+chatToggle.addEventListener('click', () => {
+  const collapsed = chatPanel.classList.toggle('collapsed');
+  chatToggle.setAttribute('aria-expanded', String(!collapsed));
+  chatToggle.setAttribute('aria-label', collapsed ? 'Expand chat' : 'Minimize chat');
+  chatToggle.textContent = collapsed ? '+' : '−';
+  if (collapsed && chatPanel.contains(document.activeElement)) chatToggle.focus();
+});
+chatInput.addEventListener('focus', () => {
+  if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+});
 
 function updateMultiplayerStatus() {
   multiplayerStatus.textContent = `Co-op online · ${remotePlayers.size + 1} adventurer${remotePlayers.size ? 's' : ''}`;
@@ -3766,6 +3865,10 @@ function connectMultiplayer() {
       }
     } else if (message.type === 'player-left') {
       removeRemotePlayer(message.id);
+    } else if (message.type === 'chat') {
+      appendChatMessage(message);
+    } else if (message.type === 'chat-error') {
+      setChatFeedback(message.message, true);
     } else if (message.type === 'error') {
       multiplayerStatus.textContent = message.message;
       showToast(message.message);
@@ -3828,6 +3931,15 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
   elapsed += delta;
   waterUniforms.uTime.value = elapsed;
+  trees.forEach(({ mesh }, index) => {
+    const breeze = elapsed * 0.55 + index * 1.73;
+    mesh.rotation.z = Math.sin(breeze) * 0.012;
+    mesh.rotation.x = Math.cos(breeze * 0.82) * 0.006;
+  });
+  clouds.forEach((cloud) => {
+    cloud.position.x += delta * 0.65;
+    if (cloud.position.x > 250) cloud.position.x = -250;
+  });
   sunlight.target.position.copy(avatar.position);
   sunlight.position.set(
     avatar.position.x - 55,

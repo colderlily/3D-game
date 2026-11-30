@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { defineConfig } from 'vite';
+import { containsProfanity } from './src/chat-filter.js';
 
 function multiplayerPlugin() {
   return {
@@ -36,6 +37,7 @@ function multiplayerPlugin() {
         }
 
         const id = randomUUID();
+        let lastChatAt = 0;
         const player = {
           id,
           name: `Wayfarer ${nextPlayerNumber++}`,
@@ -60,6 +62,28 @@ function multiplayerPlugin() {
           } catch (error) {
             console.warn('Rejected invalid multiplayer message.', error);
             socket.close(1007, 'Invalid message');
+            return;
+          }
+          if (message?.type === 'chat') {
+            const text = typeof message.text === 'string' ? message.text.trim() : '';
+            if (!text || text.length > 160) {
+              send(socket, { type: 'chat-error', message: 'Keep chat messages between 1 and 160 characters.' });
+              return;
+            }
+            if (containsProfanity(text)) {
+              send(socket, { type: 'chat-error', message: 'That message was not sent. Please keep chat friendly.' });
+              return;
+            }
+            if (Date.now() - lastChatAt < 700) {
+              send(socket, { type: 'chat-error', message: 'Please wait a moment before sending another message.' });
+              return;
+            }
+            lastChatAt = Date.now();
+            broadcast({
+              type: 'chat',
+              player: { id, name: player.name },
+              text,
+            });
             return;
           }
           if (message?.type !== 'position'

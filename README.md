@@ -23,6 +23,7 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 - **Look:** Click the game view to capture the mouse, then move it freely
 - **World map:** See the live minimap in the corner; click it or press M for the full map with towns, dungeon entrances, landmarks, shop, inn, placed homes, and your position
 - **Return home:** Press T to teleport to your most recently placed house
+- **Chat with other players:** Press Enter or click the chat field, then send a message; profanity is blocked by the multiplayer server
 - **Release the mouse:** Right-click
 - **Use tools:** 1 sword, 2 woodcutter axe, 3 shovel, 4 bow, 5 shears
 - **Use the Relic Axe:** Q switches between it and the sword after forging
@@ -52,7 +53,7 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 
 Movement is clamped to the expanded map and collides with buildings, trees, rocks, landmarks, and enemies. You can walk up and over the rolling hills, desert dunes, and the large mountain while the character follows the changing ground height. Swim east through the channel to reach Tidewatch Isle, Shellrest Island, Emberfall Reach, and Dawnspire Isle. The two new outer islands have broad beaches, forest groves, villages, and climbable peaks. Townsfolk can be spoken to with E for local guidance. Chop trees for wood, dig open ground for dirt, and uncover buried mounds for coins. House and dungeon gates open when you approach and press E. Each of the four surface dungeon gates transports you to The Deepvault, a vast shared dungeon. Fight its guardians, collect relics, then press E at its return gate to go back to the same entrance. Sleep at the Starter Village inn to restore health. Walk near glowing relics to collect them; spend five with R to forge the stronger Relic Axe. Enemies pursue and attack when approached; defeat them to find additional relics and coins. If defeated, you return to your placed house; if you pick it up, your next home becomes your respawn point.
 
-Co-op players who open the same running game link can see each other's adventurers. Players cannot damage one another; combat and saved progress remain local to each browser.
+Co-op players who open the same running game link can see each other's adventurers and chat in the shared chat box. Profanity is blocked on the server, and players cannot damage one another; combat and saved progress remain local to each browser.
 
 You begin with one house kit and one crafting-table item. Place the house with B on clear land or place the table item with 6. Visit a crafting table and press E to craft another house kit for 10 wood.
 

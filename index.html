@@ -84,7 +84,7 @@
 
         <div class="controls-hint">
           <div class="mouse-icon" aria-hidden="true"><span></span></div>
-          <p><strong>Click for unlimited mouse-look</strong><br />M world map <span class="hint-divider">/</span> T return home <span class="hint-divider">/</span> C cast Ember Bolt <span class="hint-divider">/</span> H eat food<br />E interact <span class="hint-divider">/</span> X pick up placed items <span class="hint-divider">/</span> Right-click release mouse</p>
+          <p><strong>Click for unlimited mouse-look</strong><br />M world map <span class="hint-divider">/</span> T return home <span class="hint-divider">/</span> C cast Ember Bolt <span class="hint-divider">/</span> H eat food<br />Enter chat <span class="hint-divider">/</span> E interact <span class="hint-divider">/</span> X pick up placed items <span class="hint-divider">/</span> Right-click release mouse</p>
         </div>
 
         <div class="movement-hint" aria-label="Movement controls">
@@ -104,6 +104,23 @@
         <div id="locked-pointer" aria-hidden="true"></div>
         <div id="interaction-prompt" class="interaction-prompt" role="status"></div>
         <div id="toast" role="status"></div>
+        <section id="chat-panel" class="chat-panel" aria-label="Realm chat">
+          <header class="chat-header">
+            <h2>Realm Chat</h2>
+            <button id="chat-toggle" class="chat-toggle" type="button" aria-expanded="true" aria-controls="chat-content" aria-label="Minimize chat">−</button>
+          </header>
+          <div id="chat-content">
+            <ol id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+              <li class="chat-system-message">Say hello to other adventurers.</li>
+            </ol>
+            <form id="chat-form" class="chat-form">
+              <label class="visually-hidden" for="chat-input">Write a chat message</label>
+              <input id="chat-input" name="message" type="text" maxlength="160" autocomplete="off" placeholder="Write a message..." />
+              <button type="submit">Send</button>
+            </form>
+            <p id="chat-feedback" class="chat-feedback" role="status">Keep it friendly—profanity is blocked.</p>
+          </div>
+        </section>
       </div>
       <section id="shop-modal" class="shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title" hidden>
         <div class="shop-panel">
