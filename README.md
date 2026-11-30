@@ -21,6 +21,7 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 
 - **Move:** WASD or the arrow keys
 - **Look:** Click the game view to capture the mouse, then move it freely
+- **World map:** See the live minimap in the corner; click it or press M for the full map with towns, shop, inn, placed homes, and your position
 - **Release the mouse:** Right-click
 - **Use tools:** 1 sword, 2 woodcutter axe, 3 shovel, 4 bow, 5 shears
 - **Use the Relic Axe:** Q switches between it and the sword after forging
@@ -29,6 +30,10 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 - **Place a bed:** Press 7; E beside it to sleep
 - **Eat food:** H to consume collected food and restore up to 25 health
 - **Drink:** G near the shore or in the water; you start with one reusable water filter shown in your item bar
+- **Shop:** Press E beside Sana the Merchant in Desert Town to buy spells and tonics with coins
+- **Cast magic:** Press C after buying Ember Bolt; it costs 25 mana and mana regenerates over time
+- **Shop:** E beside Sana the Merchant in Desert Town; buy Ember Bolt, health tonics, and mana tonics with coins
+- **Cast magic:** Press C after learning Ember Bolt; it costs 25 mana and mana slowly regenerates
 - **Chop trees:** Face a nearby tree and click with the woodcutter axe
 - **Dig:** Click with the shovel near a dirt mound
 - **Shoot:** Click with the bow to fire an arrow
@@ -43,19 +48,23 @@ Open the local URL printed by Vite. Click the game view to capture the mouse for
 - **Place your crafting table item:** Press 6; you start with one
 - **Sleep:** E at the bed inside the first Starter Village house
 
-Movement is clamped to the expanded map and collides with buildings, trees, rocks, landmarks, and enemies. The eastern channel is swimmable and leads to Tidewatch Isle and Shellrest Island. The mountain ladder lets you climb to a lookout ledge. Townsfolk can be spoken to with E for local guidance. Chop trees for wood, dig marked mounds for dirt and coin drops, and use the bow to hit enemies from a distance. House and dungeon gates open when you approach and press E. Sleep at the Starter Village inn to restore health. Walk near glowing relics to collect them; spend five with R to forge the stronger Relic Axe. Enemies pursue and attack when approached; defeat them to find additional relics and coins.
+Movement is clamped to the expanded map and collides with buildings, trees, rocks, landmarks, and enemies. You can walk up and over the rolling hills and desert dunes while the character follows the changing ground height. The eastern channel is swimmable and leads to Tidewatch Isle and Shellrest Island. The mountain ladder lets you climb to a lookout ledge. Townsfolk can be spoken to with E for local guidance. Chop trees for wood, dig marked mounds for dirt and coin drops, and use the bow to hit enemies from a distance. House and dungeon gates open when you approach and press E. Sleep at the Starter Village inn to restore health. Walk near glowing relics to collect them; spend five with R to forge the stronger Relic Axe. Enemies pursue and attack when approached; defeat them to find additional relics and coins.
 
 You begin with one house kit and one crafting-table item. Place the house with B on clear land or place the table item with 6. Visit a crafting table and press E to craft another house kit for 10 wood.
 
-All town houses and player-built houses are now 50% larger. Your reusable water filter is included in your starting inventory; use G near water to drink.
+Town houses are 50% larger than their original size, and player-built houses are now three times larger than before. Your reusable water filter is included in your starting inventory; use G near water to drink.
 
 Shear sheep with tool 5 to collect wool. At a crafting table, press F to make a bed from 3 wood and 3 wool, then press 7 to place it.
 
-Enemies drop food when defeated. Walk over the food to collect it, then press H when injured to heal. Hydration slowly decreases over time; use G near water to drink safely with your starting reusable water filter.
+Enemies drop food when defeated. Walk over the food to collect it, then press H when injured to heal. Hydration slowly decreases over time; use G near water to drink safely with your starting reusable water filter. Spend enemy coins at Sana's Desert Town shop to learn Ember Bolt and buy health or mana tonics. Cast the spell with C; it spends mana, regenerates over time, and damages enemies at range.
+
+Spend coins at Sana's Desert Town shop to learn the ranged Ember Bolt spell or buy health and mana tonics. Cast Ember Bolt with C; it spends mana, regenerates over time, and damages enemies at range. Spend enemy coins at Sana's Desert Town shop to learn Ember Bolt and buy health or mana tonics. Cast the spell with C; it spends mana, regenerates over time, and damages enemies at range.
 
 Game progress automatically saves in this browser, including your location, inventory, discoveries, and changes to the world. Returning in the same browser restores your saved game. The water filter stays in your inventory and is not your equipped tool.
 
-Standard monsters are back to their original size. Three Boar Brutes roam the frontier at three times the standard monster size; they hit harder and need more strikes to defeat. Defeated enemies drop gold coins; walk over the coins to add their value to the HUD money counter.
+The live minimap in the corner shows towns, Sana's shop, your home locations, and your current position. Click it or press M to open the full world map; press Escape or M to close it.
+
+Standard monsters are back to their original size. Three Boar Brutes roam the frontier at three times the standard monster size; they hit harder and need more strikes to defeat. Defeated enemies drop gold coins; walk over the coins to add their value to the HUD money counter. Town houses are 50% larger than their original size, and player-built houses are three times larger than their previous build size.
 
 ## Towns
 

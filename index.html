@@ -26,6 +26,11 @@
           <span class="location-icon" aria-hidden="true">⌖</span>
         </section>
 
+        <button id="world-map-button" class="world-minimap" type="button" aria-label="Open full world map">
+          <span>WORLD MAP <kbd>M</kbd></span>
+          <canvas id="world-minimap-canvas" width="500" height="340" aria-hidden="true"></canvas>
+        </button>
+
         <section class="equipment-card">
           <div class="equipment-icon" aria-hidden="true">♢</div>
           <div>
@@ -39,6 +44,8 @@
         <section class="health-card" aria-label="Player health">
           <div class="health-heading"><span>VITALITY</span><strong id="health-value">100 / 100</strong></div>
           <div id="heart-row" class="heart-row" role="img" aria-label="10 hearts"></div>
+          <div class="hydration-heading"><span>MANA</span><strong id="mana-value">0 / 100</strong></div>
+          <div class="hydration-track mana-track"><span id="mana-fill"></span></div>
           <div class="hydration-heading"><span>HYDRATION</span><strong id="water-value">100%</strong></div>
           <div class="hydration-track"><span id="water-fill"></span></div>
         </section>
@@ -76,7 +83,7 @@
 
         <div class="controls-hint">
           <div class="mouse-icon" aria-hidden="true"><span></span></div>
-          <p><strong>Click for unlimited mouse-look</strong><br />H eat food <span class="hint-divider">/</span> G drink filtered water <span class="hint-divider">/</span> E interact<br />Right-click release mouse <span class="hint-divider">/</span> 5 shears</p>
+          <p><strong>Click for unlimited mouse-look</strong><br />M world map <span class="hint-divider">/</span> C cast Ember Bolt <span class="hint-divider">/</span> H eat food<br />E interact <span class="hint-divider">/</span> Right-click release mouse</p>
         </div>
 
         <div class="movement-hint" aria-label="Movement controls">
@@ -97,6 +104,44 @@
         <div id="interaction-prompt" class="interaction-prompt" role="status"></div>
         <div id="toast" role="status"></div>
       </div>
+      <section id="shop-modal" class="shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title" hidden>
+        <div class="shop-panel">
+          <button id="shop-close" class="shop-close" type="button" aria-label="Close shop">×</button>
+          <p class="eyebrow">SANA'S TRADING POST</p>
+          <h2 id="shop-title">Frontier Shop</h2>
+          <p class="shop-balance">Your coins: <strong id="shop-money">0</strong></p>
+          <div class="shop-list">
+            <div class="shop-item">
+              <div><strong>Ember Bolt spell</strong><span>Unlock fire magic · Costs 40 coins</span></div>
+              <button type="button" data-buy="spell">Buy</button>
+            </div>
+            <div class="shop-item">
+              <div><strong>Health tonic</strong><span>Restore 40 health · Costs 20 coins</span></div>
+              <button type="button" data-buy="health">Buy</button>
+            </div>
+            <div class="shop-item">
+              <div><strong>Mana tonic</strong><span>Restore 50 mana · Costs 12 coins</span></div>
+              <button type="button" data-buy="mana">Buy</button>
+            </div>
+          </div>
+          <p class="shop-footnote">Press Escape or click × to leave the shop.</p>
+        </div>
+      </section>
+      <section id="world-map-modal" class="world-map-modal" role="dialog" aria-modal="true" aria-labelledby="world-map-title" hidden>
+        <div class="world-map-panel">
+          <button id="world-map-close" class="shop-close" type="button" aria-label="Close world map">×</button>
+          <p class="eyebrow">ASTERRA FRONTIER</p>
+          <h2 id="world-map-title">World Map</h2>
+          <canvas id="world-map-canvas" width="1000" height="680" aria-label="Map showing villages, shop, houses, and your position"></canvas>
+          <div class="map-legend">
+            <span><i class="map-key village-key"></i>Village</span>
+            <span><i class="map-key shop-key"></i>Shop</span>
+            <span><i class="map-key home-key"></i>Your home</span>
+            <span><i class="map-key player-key"></i>You</span>
+          </div>
+          <p class="shop-footnote">Press M or Escape to close the map.</p>
+        </div>
+      </section>
       <div id="loading" class="loading-screen">
         <div class="loading-emblem">A</div>
         <p>Preparing the frontier</p>

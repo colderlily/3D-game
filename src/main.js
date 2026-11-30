@@ -26,6 +26,17 @@ const foodCount = document.querySelector('#food-count');
 const filterCount = document.querySelector('#filter-count');
 const waterValue = document.querySelector('#water-value');
 const waterFill = document.querySelector('#water-fill');
+const manaValue = document.querySelector('#mana-value');
+const manaFill = document.querySelector('#mana-fill');
+const shopModal = document.querySelector('#shop-modal');
+const shopMoney = document.querySelector('#shop-money');
+const shopClose = document.querySelector('#shop-close');
+const shopButtons = [...document.querySelectorAll('[data-buy]')];
+const worldMapModal = document.querySelector('#world-map-modal');
+const worldMapCanvas = document.querySelector('#world-map-canvas');
+const worldMapClose = document.querySelector('#world-map-close');
+const worldMapButton = document.querySelector('#world-map-button');
+const worldMinimapCanvas = document.querySelector('#world-minimap-canvas');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb7cfc2);
@@ -149,6 +160,7 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 const colliders = [];
+const climbableHills = [];
 const doors = [];
 const beds = [];
 const trees = [];
@@ -233,7 +245,9 @@ function addHill(x, z, width, height, depth, color) {
   hill.castShadow = true;
   hill.receiveShadow = true;
   scene.add(hill);
-  addCollider(x, z, Math.max(width, depth) * 0.92);
+  const collider = addCollider(x, z, Math.max(width, depth) * 0.92);
+  collider.climbableHill = true;
+  climbableHills.push({ x, z, width, height, depth });
   return hill;
 }
 
@@ -249,12 +263,12 @@ function addHouse(x, z, rotation, wallColor, roofColor, scale = 1, hasBed = fals
   addBox(house, [5.2, 3.2, 0.14], [0, 1.6, -2.03], walls);
   addBox(house, [2.08, 3.2, 0.14], [-1.56, 1.6, 2.03], walls);
   addBox(house, [2.08, 3.2, 0.14], [1.56, 1.6, 2.03], walls);
-  addBox(house, [5, 0.18, 4], [0, 0.08, 0], makeMaterial(0x79674c));
+  addBox(house, [5, 0.08, 4], [0, -0.07, 0], makeMaterial(0x91ad68));
   if (hasBed) {
     addBox(house, [2.4, 0.38, 3.2], [0, 0.46, -0.4], makeMaterial(0x624b38));
     addBox(house, [2.25, 0.28, 2.85], [0, 0.78, -0.4], makeMaterial(0xe4d8bd));
     addBox(house, [1.45, 0.24, 0.65], [0, 1.02, -1.35], makeMaterial(0xf2e9d8));
-    addBox(house, [2.18, 0.16, 1.7], [0, 1.02, 0.18], makeMaterial(0x8e5660));
+    addBox(house, [2.18, 0.06, 1.3], [0, 0, 1.05], makeMaterial(0x347bd1));
   }
   const roofMesh = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.7, 4), roof);
   roofMesh.position.set(0, 4.3, 0);
@@ -748,10 +762,11 @@ function addTownNpc(town, index) {
       'Neri the Sailor', 'Pip the Islander', 'Oren the Fisher'][index],
     x,
     z,
+    isShopkeeper: town.name === 'Desert Town',
     dialogue: [
       'Welcome! Use 1-4 for tools. Craft a house kit at the table with 10 wood, then press B to build.',
       'Axe down trees for wood. The bow can hit monsters from far away.',
-      'Use the shovel on marked dirt mounds to uncover buried coins.',
+      'Welcome to my trading post! Press E to browse spells and tonics.',
       'Press E at the ladder to climb. W goes up and S goes down.',
       'The sea is safe to swim. Head east to visit the islands.',
       'There are buried coins around our island. Keep your shovel ready!',
@@ -1144,7 +1159,10 @@ let collectedWool = 0;
 let craftedBeds = 0;
 let collectedFood = 0;
 let hydration = 100;
-let thirstDamageTimer = 0;
+const maxMana = 100;
+let mana = 0;
+let knowsEmberBolt = false;
+let magicCooldown = 0;
 const hasWaterFilter = true;
 let houseKits = 1;
 let craftingTableKits = 1;
@@ -1461,6 +1479,227 @@ function showToast(message) {
   toastTimeout = window.setTimeout(() => toast.classList.remove('visible'), 2200);
 }
 
+function updateShopUI() {
+  shopMoney.textContent = String(collectedMoney);
+  shopButtons.forEach((button) => {
+    const item = button.dataset.buy;
+    const cost = item === 'spell' ? 40 : item === 'health' ? 20 : 12;
+    const owned = item === 'spell' && knowsEmberBolt;
+    const toppedUp = (item === 'health' && playerHealth >= maxHealth)
+      || (item === 'mana' && mana >= maxMana);
+    button.disabled = owned || toppedUp || collectedMoney < cost;
+    button.textContent = owned ? 'Learned' : toppedUp ? 'Full' : `Buy · ${cost}`;
+  });
+}
+
+function openShop() {
+  shopModal.hidden = false;
+  updateShopUI();
+  keys.clear();
+  if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+  shopClose.focus();
+}
+
+function closeShop() {
+  shopModal.hidden = true;
+  renderer.domElement.focus();
+}
+
+function buyShopItem(item) {
+  const cost = item === 'spell' ? 40 : item === 'health' ? 20 : item === 'mana' ? 12 : 0;
+  if (!cost) return;
+  if (collectedMoney < cost) {
+    showToast(`You need ${cost} coins for that`);
+    return;
+  }
+  if (item === 'spell' && knowsEmberBolt) {
+    showToast('You already know Ember Bolt');
+    return;
+  }
+  if (item === 'health' && playerHealth >= maxHealth) {
+    showToast('Your health is already full');
+    return;
+  }
+  if (item === 'mana' && mana >= maxMana) {
+    showToast('Your mana is already full');
+    return;
+  }
+  collectedMoney -= cost;
+  moneyCount.textContent = String(collectedMoney);
+  barMoneyCount.textContent = String(collectedMoney);
+  if (item === 'spell') {
+    knowsEmberBolt = true;
+    mana = maxMana;
+    updateMana();
+    showToast('Ember Bolt learned! Press C to cast it');
+  } else if (item === 'health') {
+    playerHealth = Math.min(maxHealth, playerHealth + 40);
+    updateHealth();
+    showToast('Health tonic used');
+  } else {
+    mana = Math.min(maxMana, mana + 50);
+    updateMana();
+    showToast('Mana tonic used');
+  }
+  updateShopUI();
+  saveProgress();
+}
+
+shopClose.addEventListener('click', closeShop);
+shopButtons.forEach((button) => {
+  button.addEventListener('click', () => buyShopItem(button.dataset.buy));
+});
+
+function drawWorldMap(canvas = worldMapCanvas, detailed = true) {
+  const context = canvas.getContext('2d');
+  if (!context) {
+    showToast('Your browser could not draw the world map');
+    return;
+  }
+  const { width, height } = canvas;
+  const pad = width * 0.042;
+  const uiScale = width / (canvas.clientWidth || width);
+  const mapWidth = width - pad * 2;
+  const mapHeight = height - pad * 2;
+  const mapX = (x) => pad + ((x + 210) / 510) * mapWidth;
+  const mapZ = (z) => pad + ((z + 210) / 420) * mapHeight;
+  const ctx = context;
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#527f88';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#8da76a';
+  ctx.fillRect(mapX(-210), mapZ(-210), mapX(179) - mapX(-210), mapZ(210) - mapZ(-210));
+  ctx.fillStyle = '#d7bd7d';
+  ctx.fillRect(mapX(164), mapZ(-210), mapX(179) - mapX(164), mapZ(210) - mapZ(-210));
+
+  const islandRadius = (radius) => (radius / 510) * mapWidth;
+  for (const island of towns.filter((town) => town.island)) {
+    ctx.beginPath();
+    ctx.arc(mapX(island.x), mapZ(island.z), islandRadius(37), 0, Math.PI * 2);
+    ctx.fillStyle = '#d8c38b';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(mapX(island.x), mapZ(island.z), islandRadius(30), 0, Math.PI * 2);
+    ctx.fillStyle = '#91ad68';
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = '#eee3c766';
+  ctx.lineWidth = uiScale;
+  for (let x = -200; x <= 300; x += 50) {
+    ctx.beginPath();
+    ctx.moveTo(mapX(x), pad);
+    ctx.lineTo(mapX(x), height - pad);
+    ctx.stroke();
+  }
+  for (let z = -200; z <= 200; z += 50) {
+    ctx.beginPath();
+    ctx.moveTo(pad, mapZ(z));
+    ctx.lineTo(width - pad, mapZ(z));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#f3ead099';
+  ctx.lineWidth = 2 * uiScale;
+  ctx.strokeRect(mapX(-210), mapZ(-210), mapX(300) - mapX(-210), mapZ(210) - mapZ(-210));
+
+  ctx.font = `${12 * uiScale}px Arial, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff3da';
+  for (const town of towns) {
+    const x = mapX(town.x);
+    const z = mapZ(town.z);
+    ctx.beginPath();
+    ctx.arc(x, z, 6 * uiScale, 0, Math.PI * 2);
+    ctx.fillStyle = '#f1d59d';
+    ctx.fill();
+    ctx.strokeStyle = '#27382d';
+    ctx.lineWidth = 2 * uiScale;
+    ctx.stroke();
+    if (detailed) {
+      ctx.fillStyle = '#fff3da';
+      ctx.fillText(town.name, x + 10 * uiScale, z - 8 * uiScale);
+    }
+  }
+
+  const merchantTown = towns.find((town) => town.name === 'Desert Town');
+  if (merchantTown) {
+    const shopX = mapX(merchantTown.x + 4);
+    const shopZ = mapZ(merchantTown.z + 6);
+    ctx.save();
+    ctx.translate(shopX, shopZ);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#f2a94a';
+    ctx.fillRect(-7 * uiScale, -7 * uiScale, 14 * uiScale, 14 * uiScale);
+    ctx.restore();
+    if (detailed) {
+      ctx.fillStyle = '#ffe0a3';
+      ctx.fillText('Shop', shopX + 10 * uiScale, shopZ + 10 * uiScale);
+    }
+  }
+
+  const starterBed = beds.find((bed) => bed.name === 'Starter Village bed');
+  const homes = [
+    ...(starterBed ? [{ x: starterBed.x, z: starterBed.z, label: 'Inn' }] : []),
+    ...placedHouses.map((house, index) => ({
+      x: house.x,
+      z: house.z,
+      label: placedHouses.length > 1 ? `Home ${index + 1}` : 'Your house',
+    })),
+  ];
+  for (const home of homes) {
+    const x = mapX(home.x);
+    const z = mapZ(home.z);
+    ctx.fillStyle = '#b7e5a1';
+    ctx.fillRect(x - 5 * uiScale, z - 5 * uiScale, 10 * uiScale, 10 * uiScale);
+    ctx.strokeStyle = '#20362b';
+    ctx.lineWidth = 2 * uiScale;
+    ctx.strokeRect(x - 5 * uiScale, z - 5 * uiScale, 10 * uiScale, 10 * uiScale);
+    if (detailed) {
+      ctx.fillStyle = '#e2f4d0';
+      ctx.fillText(home.label, x + 8 * uiScale, z + 12 * uiScale);
+    }
+  }
+
+  const playerX = mapX(avatar.position.x);
+  const playerZ = mapZ(avatar.position.z);
+  ctx.save();
+  ctx.translate(playerX, playerZ);
+  ctx.rotate(cameraYaw);
+  ctx.beginPath();
+  ctx.moveTo(0, -10 * uiScale);
+  ctx.lineTo(7 * uiScale, 8 * uiScale);
+  ctx.lineTo(0, 5 * uiScale);
+  ctx.lineTo(-7 * uiScale, 8 * uiScale);
+  ctx.closePath();
+  ctx.fillStyle = '#7ce4ff';
+  ctx.fill();
+  ctx.strokeStyle = '#18313a';
+  ctx.lineWidth = 2 * uiScale;
+  ctx.stroke();
+  ctx.restore();
+  if (detailed) {
+    ctx.fillStyle = '#c9f3ff';
+    ctx.fillText('You', playerX + 10 * uiScale, playerZ - 12 * uiScale);
+  }
+}
+
+function openWorldMap() {
+  worldMapModal.hidden = false;
+  drawWorldMap();
+  keys.clear();
+  if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+  worldMapClose.focus();
+}
+
+function closeWorldMap() {
+  worldMapModal.hidden = true;
+  renderer.domElement.focus();
+}
+
+worldMapClose.addEventListener('click', closeWorldMap);
+worldMapButton.addEventListener('click', openWorldMap);
+
 function getNearbyInteraction(maxDistance = 7) {
   let nearest = null;
   let nearestDistance = maxDistance;
@@ -1488,7 +1727,7 @@ function getNearbyInteraction(maxDistance = 7) {
   for (const npc of npcs) {
     const distance = Math.hypot(avatar.position.x - npc.x, avatar.position.z - npc.z);
     if (distance < Math.min(nearestDistance, 4)) {
-      nearest = { type: 'npc', item: npc };
+      nearest = { type: npc.isShopkeeper ? 'shopkeeper' : 'npc', item: npc };
       nearestDistance = distance;
     }
   }
@@ -1540,6 +1779,10 @@ function interactWithDoor() {
     showToast(interaction.item.dialogue);
     return;
   }
+  if (interaction.type === 'shopkeeper') {
+    openShop();
+    return;
+  }
   if (interaction.type === 'craftingTable') {
     craftHouseKit();
     return;
@@ -1582,6 +1825,8 @@ function updateDoors(delta) {
         ? 'E  Climb ladder'
         : nearbyInteraction.type === 'npc'
           ? `E  Talk to ${nearbyInteraction.item.name}`
+            : nearbyInteraction.type === 'shopkeeper'
+              ? `E  Shop with ${nearbyInteraction.item.name}`
             : nearbyInteraction.type === 'craftingTable'
               ? 'E  House kit (10 wood) · F  Bed (3 wood + 3 wool)'
               : `E  ${nearbyInteraction.item.open ? 'Close' : 'Open'} ${nearbyInteraction.item.name}`
@@ -1595,6 +1840,7 @@ function canOccupy(x, z, movingEnemy = null) {
   if (!movingEnemy && isInWater(x, z)) return true;
   if (colliders.some((obstacle) => {
     if (obstacle.enabled === false) return false;
+    if (obstacle.climbableHill && !movingEnemy) return false;
     if (obstacle.exemptions?.some((opening) => (
       Math.abs(x - opening.x) < opening.halfWidth + radius
       && Math.abs(z - opening.z) < opening.halfDepth + radius
@@ -1629,16 +1875,26 @@ function moveWithCollision(position, dx, dz, movingEnemy = null) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
   const stepX = dx / steps;
   const stepZ = dz / steps;
+  const walkingOnGround = !movingEnemy
+    && position === avatar.position
+    && jumpVelocity <= 0
+    && position.y <= groundHeightAt(position.x, position.z) + 0.12;
   let moved = false;
+  const canStepTo = (x, z) => {
+    if (!canOccupy(x, z, movingEnemy)) return false;
+    return !walkingOnGround || groundHeightAt(x, z) - position.y <= 0.5;
+  };
   for (let step = 0; step < steps; step += 1) {
     const nextX = position.x + stepX;
     const nextZ = position.z + stepZ;
-    if (canOccupy(nextX, position.z, movingEnemy)) {
+    if (canStepTo(nextX, position.z)) {
       position.x = nextX;
+      if (walkingOnGround) position.y = groundHeightAt(position.x, position.z);
       moved = true;
     }
-    if (canOccupy(position.x, nextZ, movingEnemy)) {
+    if (canStepTo(position.x, nextZ)) {
       position.z = nextZ;
+      if (walkingOnGround) position.y = groundHeightAt(position.x, position.z);
       moved = true;
     }
   }
@@ -1657,6 +1913,13 @@ function updateHydration() {
   waterValue.textContent = `${roundedHydration}%`;
   waterFill.style.width = `${roundedHydration}%`;
   waterFill.classList.toggle('low', hydration < 25);
+}
+
+function updateMana() {
+  const roundedMana = Math.round(mana);
+  manaValue.textContent = `${roundedMana} / ${maxMana}`;
+  manaFill.style.width = `${roundedMana}%`;
+  manaFill.classList.toggle('low', mana < 25);
 }
 
 function damageEnemy(enemy, damage) {
@@ -1733,8 +1996,63 @@ function fireArrow() {
   arrow.position.set(avatar.position.x, avatar.position.y + 1.65, avatar.position.z);
   arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), direction);
   scene.add(arrow);
-  projectiles.push({ mesh: arrow, direction, distance: 0, speed: 48, damage: weapons.Bow.damage });
+  projectiles.push({
+    mesh: arrow,
+    direction,
+    distance: 0,
+    speed: 48,
+    damage: weapons.Bow.damage,
+    lifetime: 0,
+  });
   attackTimer = 0.22;
+}
+
+function castEmberBolt() {
+  if (!knowsEmberBolt) {
+    showToast('Learn Ember Bolt from Sana at the Desert Town shop');
+    return;
+  }
+  if (mana < 25) {
+    showToast('Not enough mana — wait for it to recharge or buy a mana tonic');
+    return;
+  }
+  if (magicCooldown > 0) return;
+
+  const bolt = new THREE.Group();
+  const flame = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.42, 1),
+    new THREE.MeshBasicMaterial({ color: 0xff8a35 }),
+  );
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(0.19, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffedaa }),
+  );
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.55, 0.055, 6, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffc15e }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  bolt.add(flame, core, ring);
+  const direction = new THREE.Vector3(
+    -Math.sin(cameraYaw) * Math.cos(cameraPitch),
+    -Math.sin(cameraPitch),
+    -Math.cos(cameraYaw) * Math.cos(cameraPitch),
+  ).normalize();
+  bolt.position.set(avatar.position.x, avatar.position.y + 1.7, avatar.position.z);
+  bolt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), direction);
+  scene.add(bolt);
+  projectiles.push({
+    mesh: bolt,
+    direction,
+    distance: 0,
+    speed: 34,
+    damage: 12,
+    lifetime: 0,
+  });
+  mana -= 25;
+  updateMana();
+  magicCooldown = 0.55;
+  attackTimer = 0.24;
 }
 
 function updateProjectiles(delta) {
@@ -1743,6 +2061,10 @@ function updateProjectiles(delta) {
     const step = projectile.speed * delta;
     projectile.mesh.position.addScaledVector(projectile.direction, step);
     projectile.distance += step;
+    projectile.lifetime += delta;
+    if (projectile.mesh.children.length > 1) {
+      projectile.mesh.rotation.z += delta * 5;
+    }
     const hit = enemies.find((enemy) => (
       enemy.alive
       && projectile.mesh.position.distanceTo(new THREE.Vector3(
@@ -1752,8 +2074,13 @@ function updateProjectiles(delta) {
       )) < enemy.radius + 0.7
     ));
     if (hit) damageEnemy(hit, projectile.damage);
-    if (hit || projectile.distance > 65) {
+    if (hit || projectile.distance > 65 || projectile.lifetime > 3) {
       scene.remove(projectile.mesh);
+      projectile.mesh.traverse((child) => {
+        child.geometry?.dispose();
+        if (Array.isArray(child.material)) child.material.forEach((material) => material.dispose());
+        else child.material?.dispose();
+      });
       projectiles.splice(index, 1);
     }
   }
@@ -2051,10 +2378,10 @@ function placeHouseKit() {
     const z = avatar.position.z + forwardZ * distance;
     if (!canPlaceHouse(x, z)) continue;
     const rotation = cameraYaw + Math.PI;
-    const scale = 1.7 * houseSizeMultiplier;
+    const scale = 1.7 * houseSizeMultiplier * 3;
     addHouse(x, z, rotation, 0xc6b18b, 0x9b6244, scale);
     addTownLabel('Wayfarer Home', x, z, '#f1d59d', 8);
-    placedHouses.push({ x, z, rotation, scale });
+    placedHouses.push({ x, z, rotation, scale, scaleVersion: 2 });
     houseKits -= 1;
     houseCount.textContent = String(houseKits);
     showToast('House placed!');
@@ -2104,7 +2431,17 @@ function groundHeightAt(x, z) {
       return ladder.top;
     }
   }
-  return isInWater(x, z) ? 0.12 : 0;
+  let height = isInWater(x, z) ? 0.12 : 0;
+  for (const hill of climbableHills) {
+    const normalizedDistance = ((x - hill.x) / hill.width) ** 2
+      + ((z - hill.z) / hill.depth) ** 2;
+    if (normalizedDistance >= 1) continue;
+    height = Math.max(
+      height,
+      0.1 + hill.height * Math.sqrt(1 - normalizedDistance),
+    );
+  }
+  return height;
 }
 
 const toolKeys = new Map([
@@ -2116,6 +2453,25 @@ const toolKeys = new Map([
 ]);
 
 window.addEventListener('keydown', (event) => {
+  if (!worldMapModal.hidden) {
+    if (event.code === 'Escape' || event.code === 'KeyM') {
+      event.preventDefault();
+      closeWorldMap();
+    }
+    return;
+  }
+  if (!shopModal.hidden) {
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      closeShop();
+    }
+    return;
+  }
+  if (event.code === 'KeyM' && !event.repeat) {
+    event.preventDefault();
+    openWorldMap();
+    return;
+  }
   if (keyMap.has(event.code)) {
     event.preventDefault();
     keys.add(keyMap.get(event.code));
@@ -2147,6 +2503,10 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyG' && !event.repeat) {
     event.preventDefault();
     drinkFilteredWater();
+  }
+  if (event.code === 'KeyC' && !event.repeat) {
+    event.preventDefault();
+    castEmberBolt();
   }
   if (event.code === 'KeyB' && !event.repeat) {
     event.preventDefault();
@@ -2346,6 +2706,7 @@ function saveProgress() {
     },
     health: playerHealth,
     hydration,
+    mana,
     inventory: {
       relics: collectedRelics,
       money: collectedMoney,
@@ -2357,6 +2718,7 @@ function saveProgress() {
       craftingTableKits,
       craftedBeds,
       ownsRelicAxe,
+      knowsEmberBolt,
       hasWaterFilter,
       currentWeapon,
     },
@@ -2432,6 +2794,9 @@ function restoreProgress() {
   hydration = Number.isFinite(progress.hydration)
     ? THREE.MathUtils.clamp(progress.hydration, 0, 100)
     : 100;
+  mana = Number.isFinite(progress.mana)
+    ? THREE.MathUtils.clamp(progress.mana, 0, maxMana)
+    : 0;
 
   collectedRelics = nonnegativeInt(inventory.relics);
   collectedMoney = nonnegativeInt(inventory.money);
@@ -2443,6 +2808,7 @@ function restoreProgress() {
   craftingTableKits = nonnegativeInt(inventory.craftingTableKits, 1);
   craftedBeds = nonnegativeInt(inventory.craftedBeds);
   ownsRelicAxe = inventory.ownsRelicAxe === true;
+  knowsEmberBolt = inventory.knowsEmberBolt === true;
   if (Object.hasOwn(weapons, inventory.currentWeapon)
     && (inventory.currentWeapon !== 'Relic Axe' || ownsRelicAxe)) {
     currentWeapon = inventory.currentWeapon;
@@ -2469,6 +2835,8 @@ function restoreProgress() {
   updateWeaponStatus();
   updateHealth();
   updateHydration();
+  updateMana();
+  updateShopUI();
 
   if (Array.isArray(progress.discoveries)) {
     discoveries.clear();
@@ -2554,9 +2922,19 @@ function restoreProgress() {
   if (Array.isArray(progress.placedHouses)) {
     progress.placedHouses.slice(0, 50).forEach((house) => {
       if (!house || ![house.x, house.z, house.rotation, house.scale].every(Number.isFinite)) return;
-      addHouse(house.x, house.z, house.rotation, 0xc6b18b, 0x9b6244, house.scale);
+      const restoredHouse = house.scaleVersion === 2
+        ? house
+        : { ...house, scale: house.scale * 3, scaleVersion: 2 };
+      addHouse(
+        restoredHouse.x,
+        restoredHouse.z,
+        restoredHouse.rotation,
+        0xc6b18b,
+        0x9b6244,
+        restoredHouse.scale,
+      );
       addTownLabel('Wayfarer Home', house.x, house.z, '#f1d59d', 8);
-      placedHouses.push(house);
+      placedHouses.push(restoredHouse);
     });
   }
   if (Array.isArray(progress.placedCraftingTables)) {
@@ -2588,10 +2966,13 @@ function restoreProgress() {
 
 const clock = new THREE.Clock();
 let elapsed = 0;
+let mapRefreshTimer = 0;
 filterCount.textContent = hasWaterFilter ? '1' : '0';
 updateHealth();
 updateHydration();
+updateMana();
 restoreProgress();
+drawWorldMap(worldMinimapCanvas, false);
 let autosaveTimer = 0;
 window.addEventListener('pagehide', saveProgress);
 document.addEventListener('visibilitychange', () => {
@@ -2601,6 +2982,18 @@ function animate() {
   requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.05);
   elapsed += delta;
+  mapRefreshTimer += delta;
+  if (mapRefreshTimer >= 0.15) {
+    drawWorldMap(worldMinimapCanvas, false);
+    if (!worldMapModal.hidden) drawWorldMap();
+    mapRefreshTimer = 0;
+  }
+  magicCooldown = Math.max(0, magicCooldown - delta);
+  if (knowsEmberBolt && mana < maxMana) {
+    const previousMana = Math.round(mana);
+    mana = Math.min(maxMana, mana + delta * 4);
+    if (Math.round(mana) !== previousMana) updateMana();
+  }
   autosaveTimer += delta;
   if (autosaveTimer >= 5) {
     saveProgress();
@@ -2693,7 +3086,7 @@ function animate() {
   updateLocation();
   updateDiscoveries();
   updateDoors(delta);
-  if (!sleeping) updateEnemies(delta);
+  if (!sleeping && shopModal.hidden) updateEnemies(delta);
   updateSheep(delta, elapsed);
   updateProjectiles(delta);
   collectRelics();
@@ -2734,6 +3127,8 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
+  drawWorldMap(worldMinimapCanvas, false);
+  if (!worldMapModal.hidden) drawWorldMap();
 });
 
 window.setTimeout(() => loadingScreen.classList.add('hidden'), 450);
